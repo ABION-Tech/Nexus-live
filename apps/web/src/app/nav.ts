@@ -58,6 +58,10 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    label: 'Finance',
+    items: [{ label: 'Finance', path: '/finance', section: 'finance', icon: 'finance' }],
+  },
+  {
     label: 'People',
     items: [
       { label: 'HR', path: '/people', section: 'people', icon: 'people' },

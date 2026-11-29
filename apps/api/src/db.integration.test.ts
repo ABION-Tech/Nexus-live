@@ -186,4 +186,69 @@ describe.skipIf(!ADMIN_URL || !APP_URL)('database (real Postgres)', () => {
     const changed = await asCompany(A, async (c) => (await c.query(`update tasks set title = 'hijacked' where org_id = $1`, [B])).rowCount);
     expect(changed).toBe(0);
   });
+  it('the books: only balanced entries post, posted entries never change, leaf accounts only (Session 63)', async () => {
+    await asCompany(A, async (c) => {
+      /** Runs one statement in a savepoint and returns the error message, or null. */
+      const refused = async (sql: string, params: unknown[] = []): Promise<string | null> => {
+        await c.query('savepoint s');
+        try {
+          await c.query(sql, params);
+          await c.query('release savepoint s');
+          return null;
+        } catch (err) {
+          await c.query('rollback to savepoint s');
+          return (err as Error).message;
+        }
+      };
+      const id = async (sql: string, params: unknown[]) => (await c.query<{ id: string }>(sql, params)).rows[0]!.id;
+      const group = await id(`insert into fin_accounts (org_id, code, name, type, is_group) values ($1, '1', 'Assets', 'asset', true) returning id`, [A]);
+      const bank = await id(`insert into fin_accounts (org_id, code, name, type, parent_id) values ($1, '1000', 'Bank', 'asset', $2) returning id`, [A, group]);
+      const capital = await id(`insert into fin_accounts (org_id, code, name, type) values ($1, '3000', 'Capital', 'equity') returning id`, [A]);
+      expect(await refused(`insert into fin_accounts (org_id, code, name, type, parent_id) values ($1, '3001', 'Odd', 'equity', $2)`, [A, group])).toMatch(/same type/);
+
+      const entry = async (number: string, date: string, lines: Array<[string, number, number]>, post = true) => {
+        const e = await id(`insert into fin_journal_entries (org_id, number, entry_date) values ($1, $2, $3) returning id`, [A, number, date]);
+        let n = 0;
+        for (const [account, dr, cr] of lines) {
+          n += 1;
+          await c.query(`insert into fin_journal_lines (org_id, entry_id, line_no, account_id, debit, credit) values ($1, $2, $3, $4, $5, $6)`, [A, e, n, account, dr, cr]);
+        }
+        const err = post ? await refused(`update fin_journal_entries set status = 'posted' where id = $1`, [e]) : null;
+        return { e, err };
+      };
+
+      const good = await entry('JE-1', '2026-11-23', [[bank, 500, 0], [capital, 0, 500]]);
+      expect(good.err).toBeNull();
+      const { rows: period } = await c.query(`select status from fin_periods where org_id = $1 and month_start = '2026-11-01'`, [A]);
+      expect(period[0]?.status).toBe('open');
+
+      expect((await entry('JE-2', '2026-11-23', [[bank, 500, 0], [capital, 0, 400]])).err).toMatch(/does not balance/);
+      expect((await entry('JE-3', '2026-11-23', [[bank, 500, 0]])).err).toMatch(/at least two lines/);
+      expect(await refused(`insert into fin_journal_lines (org_id, entry_id, line_no, account_id, debit, credit) values ($1, $2, 9, $3, 1, 1)`, [A, good.e, bank])).toMatch(/check constraint|posted/);
+      expect(await refused(`insert into fin_journal_lines (org_id, entry_id, line_no, account_id, debit) values ($1, $2, 9, $3, 1)`, [A, good.e, bank])).toMatch(/posted entry/);
+      expect(await refused(`update fin_journal_lines set debit = 600 where entry_id = $1 and line_no = 1`, [good.e])).toMatch(/posted entry/);
+      expect(await refused(`delete from fin_journal_lines where entry_id = $1`, [good.e])).toMatch(/posted entry/);
+      expect(await refused(`update fin_journal_entries set memo = 'edited' where id = $1`, [good.e])).toMatch(/cannot change/);
+      expect(await refused(`delete from fin_journal_entries where id = $1`, [good.e])).toMatch(/cannot be deleted/);
+
+      const draft = await entry('JE-4', '2026-11-23', [[bank, 1, 0], [capital, 0, 1]], false);
+      expect(await refused(`insert into fin_journal_lines (org_id, entry_id, line_no, account_id, debit) values ($1, $2, 3, $3, 1)`, [A, draft.e, group])).toMatch(/group account/);
+
+      // Reversal: the one write allowed on a posted entry, once.
+      const rev = await entry('JE-5', '2026-11-24', [[bank, 0, 500], [capital, 500, 0]]);
+      expect(rev.err).toBeNull();
+      expect(await refused(`update fin_journal_entries set reversed_by_id = $2 where id = $1`, [good.e, rev.e])).toBeNull();
+      expect(await refused(`update fin_journal_entries set reversed_by_id = null where id = $1`, [good.e])).toMatch(/cannot change/);
+
+      await c.query(`insert into fin_periods (org_id, month_start, status) values ($1, '2026-10-01', 'closed'), ($1, '2026-09-01', 'locked')`, [A]);
+      expect((await entry('JE-6', '2026-10-15', [[bank, 1, 0], [capital, 0, 1]])).err).toMatch(/closed/);
+      expect((await entry('JE-7', '2026-09-15', [[bank, 1, 0], [capital, 0, 1]])).err).toMatch(/locked/);
+
+      // Company B can't see A's accounts, or post to them.
+      await c.query(`select set_config('app.current_org_id', $1, true)`, [B]);
+      expect((await c.query(`select 1 from fin_accounts`)).rowCount).toBe(0);
+      const other = await id(`insert into fin_journal_entries (org_id, number, entry_date) values ($1, 'JE-1', '2026-11-23') returning id`, [B]);
+      expect(await refused(`insert into fin_journal_lines (org_id, entry_id, line_no, account_id, debit) values ($1, $2, 1, $3, 1)`, [B, other, bank])).toMatch(/account not found/);
+    });
+  });
 });

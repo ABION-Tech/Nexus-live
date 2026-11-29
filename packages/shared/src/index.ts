@@ -160,6 +160,7 @@ export const PERMISSION_RESOURCE_ACTIONS: Record<string, PermissionAction[]> = {
   calendar: ['create', 'read', 'delete'],
   chat: ['create', 'read', 'export'],
   eod: ['create', 'read'],
+  finance: ['create', 'read', 'update'],
   files: ['create', 'read', 'delete'],
   goals: ['approve', 'create', 'delete', 'read', 'update'],
   knowledge: ['create', 'delete', 'read', 'update'],
@@ -1712,3 +1713,178 @@ export interface ResolvedBillingReview {
   updatedAt: string;
 }
 
+
+// ---------------------------------------------------------------------
+// Session 63 — Finance, Phase 1: the books ("NEXUS Finance module PRD").
+// Every amount is whole kobo (an integer). Debit and credit are each
+// >= 0 and exactly one of them is above zero on a line.
+// ---------------------------------------------------------------------
+export type FinAccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
+export const FIN_ACCOUNT_TYPES: FinAccountType[] = ['asset', 'liability', 'equity', 'income', 'expense'];
+export type FinPeriodStatus = 'open' | 'closed' | 'locked';
+export type FinEntryStatus = 'draft' | 'posted';
+
+export interface Department {
+  id: string;
+  name: string;
+  headUserId?: string;
+  headName?: string;
+  active: boolean;
+}
+
+export interface FinAccount {
+  id: string;
+  code: string;
+  name: string;
+  type: FinAccountType;
+  parentId?: string;
+  isGroup: boolean;
+  systemKey?: string;
+  active: boolean;
+  /** Posted balance in the account's normal direction, all time (kobo). */
+  balance?: number;
+}
+
+export interface FinSettings {
+  baseCurrency: string;
+  fiscalYearStartMonth: number;
+  /** Basis points: 750 = 7.5%. The company's own entry. */
+  vatRateBp?: number;
+  whtRateBp?: number;
+  chartSeeded: boolean;
+}
+
+export interface FinPeriod {
+  monthStart: string; // YYYY-MM-01
+  status: FinPeriodStatus;
+}
+
+export interface FinJournalLineInput {
+  accountId: string;
+  debit?: number;
+  credit?: number;
+  departmentId?: string;
+  business?: string;
+  projectId?: string;
+  memo?: string;
+}
+
+export interface FinJournalLine extends FinJournalLineInput {
+  lineNo: number;
+  accountCode: string;
+  accountName: string;
+  debit: number;
+  credit: number;
+}
+
+export interface FinJournalEntry {
+  id: string;
+  number: string;
+  entryDate: string; // YYYY-MM-DD
+  memo: string;
+  sourceKind: string;
+  sourceId?: string;
+  status: FinEntryStatus;
+  reversesId?: string;
+  reversedById?: string;
+  createdByName?: string;
+  postedAt?: string;
+  /** Sum of the debits (= sum of the credits). */
+  total: number;
+  lines?: FinJournalLine[];
+}
+
+export interface FinJournalInput {
+  entryDate: string;
+  memo?: string;
+  /** 'manual' (default) or 'adjustment' (allowed into a closed period). */
+  kind?: 'manual' | 'adjustment';
+  lines: FinJournalLineInput[];
+}
+
+export interface FinReportFilter {
+  departmentId?: string;
+  business?: string;
+  projectId?: string;
+}
+
+export interface FinAmountRow {
+  accountId: string;
+  code: string;
+  name: string;
+  type: FinAccountType;
+  /** In the account's normal direction (a contra account shows negative). */
+  amount: number;
+}
+
+export interface FinTrialBalanceRow {
+  accountId: string;
+  code: string;
+  name: string;
+  type: FinAccountType;
+  debit: number;
+  credit: number;
+}
+
+export interface FinTrialBalance {
+  asOf: string;
+  rows: FinTrialBalanceRow[];
+  totalDebit: number;
+  totalCredit: number;
+  balanced: boolean;
+}
+
+export interface FinProfitAndLoss {
+  from: string;
+  to: string;
+  income: FinAmountRow[];
+  expenses: FinAmountRow[];
+  totalIncome: number;
+  totalExpenses: number;
+  netProfit: number;
+}
+
+export interface FinBalanceSheet {
+  asOf: string;
+  assets: FinAmountRow[];
+  liabilities: FinAmountRow[];
+  equity: FinAmountRow[];
+  totalAssets: number;
+  totalLiabilities: number;
+  /** Equity accounts plus profit not yet closed into retained earnings. */
+  totalEquity: number;
+  profitNotClosed: number;
+  balanced: boolean;
+}
+
+export interface FinLedgerRow {
+  entryId: string;
+  number: string;
+  entryDate: string;
+  memo: string;
+  debit: number;
+  credit: number;
+  /** Running balance in the account's normal direction. */
+  balance: number;
+}
+
+export interface FinGeneralLedger {
+  account: FinAccount;
+  from: string;
+  to: string;
+  opening: number;
+  rows: FinLedgerRow[];
+  closing: number;
+}
+
+export interface FinSummary {
+  chartSeeded: boolean;
+  bank: number;
+  cash: number;
+  payables: number;
+  receivables: number;
+  staffAdvances: number;
+  incomeThisMonth: number;
+  expensesThisMonth: number;
+  entriesThisMonth: number;
+}

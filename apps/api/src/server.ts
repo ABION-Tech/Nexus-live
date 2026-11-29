@@ -54,6 +54,7 @@ import { registerBillingWebhookRoutes } from './routes/billingWebhook.js';
 import { registerBillingMaintenanceRoutes } from './routes/billingMaintenance.js';
 import { registerPersonalKeyRoutes, registerIntegrationRoutes, registerImportRoutes } from './routes/personalKeys.js';
 import { registerOverviewRoutes } from './routes/overview.js';
+import { registerFinanceRoutes } from './routes/finance.js';
 import { registerWorkspaceRoutes, registerInvitationRoutes, registerMyWorkRoutes } from './routes/workspaces.js';
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -162,6 +163,7 @@ export function buildServer(opts: { logger?: boolean } = {}) {
   app.register(registerNetworkRoutes, { prefix: '/api/v1/network' });
   app.register(registerPeopleRoutes, { prefix: '/api/v1/people' });
   app.register(registerLeaveRoutes, { prefix: '/api/v1/leave' });
+  app.register(registerFinanceRoutes, { prefix: '/api/v1/finance' });
   app.register(registerOnboardingRoutes, { prefix: '/api/v1/onboarding' });
   app.register(registerKnowledgeRoutes, { prefix: '/api/v1/knowledge' });
   // PRD §10.7 FileService / §13.1 S5 — scoped object storage attachments.

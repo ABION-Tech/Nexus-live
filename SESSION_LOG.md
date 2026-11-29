@@ -4886,3 +4886,21 @@ Asked: the morning summary email only gave numbers ("12 open tasks · 3 overdue"
 - Deep links: `?task=` opens the drawer (TaskSection); `?org=` switches company first (WorkspaceContext).
 - Date-only deadlines (midnight UTC from the form, or midnight Lagos from imports) count as that date.
 - Tests: `myDay.test.ts` (14). API 402, web 40.
+
+## Session 63 — Finance, Phase 1: the books (23 November 2026)
+
+Asked: a finance module for businesses — requisitions by departments and individuals, multi-stage approval, money moving, debts owed and paid, and proper books (assets, liabilities, equity, income, expenses). Options were set out, Option 2 chosen (requisitions on a real double-entry ledger) and written up as "NEXUS Finance module PRD". This session is Phase 1 of 4: the books.
+
+- `0049_finance_ledger.sql`: `departments` (name, head), `fin_settings`, `fin_accounts`, `fin_periods`, `fin_journal_entries`, `fin_journal_lines`, all forced RLS. The ledger rules are in triggers, so no code path can skip them:
+  - kobo as bigint; a line is a debit or a credit, never both or zero;
+  - an entry posts only with 2+ lines and debits = credits;
+  - a posted entry and its lines never change or go; the one later write is linking its reversal, once;
+  - open / closed (adjustments only) / locked months; a month gets an open row at its first post;
+  - only active leaf accounts of the same company; a parent is a group of the same type.
+- `services/financeChart.ts`: the starter chart (38 accounts, system keys for bank, payables, receivables, advances, VAT, WHT …).
+- `services/financeReports.ts` (pure): trial balance, P&L, balance sheet (unclosed profit shown in equity), running ledger, journal validation, reversal lines.
+- `services/financeService.ts`: settings, seed chart (re-runnable), accounts with group roll-ups, departments (head must be a member), periods, post / reverse journals (JE-0001 numbering), reports with department / business / project filters, summary. Dates are read as `::text`: a `date` read as a JS Date printed a day early on this WAT machine (caught in the browser check).
+- `routes/finance.ts` at `/api/v1/finance`: `finance.read` / `create` / `update` grants (leaders hold all); departments list open to members; no writes while impersonating; every write audit-logged.
+- Web: Finance section (leaders): home, chart of accounts, journals (drawer + new journal with live balance check + reverse), reports (P&L, balance sheet, trial balance, general ledger, each with its check), departments, finance settings (FY start, VAT/WHT %, periods).
+- Tests: `financeReports.test.ts` (19, worked example), `finance.test.ts` (8 routes), `helpers.test.ts` + `money.test.ts` (6 web), one more real-database check (ledger rules, isolation). API 429 + 10 real-DB; web 46.
+- Not deployed: Railway's trial has expired (Session 62), so the API and migration 0049 can't go live until a plan is chosen.

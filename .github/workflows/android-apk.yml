@@ -1,0 +1,65 @@
+name: Build Nexus Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - session-65-codebase-update
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared package and web app
+        run: |
+          npm run build -w packages/shared
+          npm run build -w apps/web
+        env:
+          VITE_API_BASE_URL: https://api-production-6e64.up.railway.app/api/v1
+
+      - name: Synchronise Capacitor Android
+        working-directory: apps/web
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: apps/web/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-Android-APK
+          path: apps/web/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

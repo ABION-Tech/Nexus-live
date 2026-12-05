@@ -5,6 +5,7 @@
 // isOwnOrgContact exist for the same reason taskService.ts's isOwnTask
 // does: routes decide own-record access after loading the row, a
 // generic preHandler can't.
+import type { PoolClient } from 'pg';
 import { withOrgContext } from '../db.js';
 import type {
   DocumentStatus,
@@ -86,27 +87,31 @@ export async function getNetworkCosById(orgId: string, id: string): Promise<Netw
   });
 }
 
+/** The bare insert, on a connection that is already in the company's context. The screen's form
+ * (createNetworkCos) and the Session 65 CSV upload both use it, so a row gets the same defaults either way. */
+export async function insertNetworkCos(c: PoolClient, orgId: string, input: CosInput): Promise<NetworkCos> {
+  const { rows } = await c.query<NetworkCosRow>(
+    `insert into network_cos (org_id, state, admin_name, admin_phone, admin_email, whatsapp_group_created, members_count, status, last_report_date, notes)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     returning *`,
+    [
+      orgId,
+      input.state,
+      input.adminName ?? null,
+      input.adminPhone ?? null,
+      input.adminEmail ?? null,
+      input.whatsappGroupCreated ?? false,
+      input.membersCount ?? null,
+      input.status ?? 'not_started',
+      input.lastReportDate ?? null,
+      input.notes ?? null,
+    ]
+  );
+  return toNetworkCos(rows[0]!);
+}
+
 export async function createNetworkCos(orgId: string, input: CosInput): Promise<NetworkCos> {
-  return withOrgContext(orgId, async (client) => {
-    const { rows } = await client.query<NetworkCosRow>(
-      `insert into network_cos (org_id, state, admin_name, admin_phone, admin_email, whatsapp_group_created, members_count, status, last_report_date, notes)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-       returning *`,
-      [
-        orgId,
-        input.state,
-        input.adminName ?? null,
-        input.adminPhone ?? null,
-        input.adminEmail ?? null,
-        input.whatsappGroupCreated ?? false,
-        input.membersCount ?? null,
-        input.status ?? 'not_started',
-        input.lastReportDate ?? null,
-        input.notes ?? null,
-      ]
-    );
-    return toNetworkCos(rows[0]!);
-  });
+  return withOrgContext(orgId, (client) => insertNetworkCos(client, orgId, input));
 }
 
 export async function updateNetworkCos(orgId: string, id: string, input: Partial<CosInput>): Promise<NetworkCos | null> {
@@ -229,28 +234,32 @@ export async function getPartnershipById(orgId: string, id: string): Promise<Par
   });
 }
 
+/** The bare insert, on a connection that is already in the company's context. The screen's form
+ * (createPartnership) and the Session 65 CSV upload both use it, so a row gets the same defaults either way. */
+export async function insertPartnership(c: PoolClient, orgId: string, input: PartnershipInput): Promise<Partnership> {
+  const { rows } = await c.query<PartnershipRow>(
+    `insert into partnerships (org_id, assigned_to_user_id, organisation, contact_name, contact_email, category, current_status, document_status, last_contact_date, follow_up_date, remarks)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     returning *`,
+    [
+      orgId,
+      input.assignedToUserId ?? null,
+      input.organisation,
+      input.contactName ?? null,
+      input.contactEmail ?? null,
+      input.category ?? null,
+      input.currentStatus ?? 'not_started',
+      input.documentStatus ?? 'not_started',
+      input.lastContactDate ?? null,
+      input.followUpDate ?? null,
+      input.remarks ?? null,
+    ]
+  );
+  return toPartnership(rows[0]!);
+}
+
 export async function createPartnership(orgId: string, input: PartnershipInput): Promise<Partnership> {
-  return withOrgContext(orgId, async (client) => {
-    const { rows } = await client.query<PartnershipRow>(
-      `insert into partnerships (org_id, assigned_to_user_id, organisation, contact_name, contact_email, category, current_status, document_status, last_contact_date, follow_up_date, remarks)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       returning *`,
-      [
-        orgId,
-        input.assignedToUserId ?? null,
-        input.organisation,
-        input.contactName ?? null,
-        input.contactEmail ?? null,
-        input.category ?? null,
-        input.currentStatus ?? 'not_started',
-        input.documentStatus ?? 'not_started',
-        input.lastContactDate ?? null,
-        input.followUpDate ?? null,
-        input.remarks ?? null,
-      ]
-    );
-    return toPartnership(rows[0]!);
-  });
+  return withOrgContext(orgId, (client) => insertPartnership(client, orgId, input));
 }
 
 export async function updatePartnership(orgId: string, id: string, input: Partial<PartnershipInput>): Promise<Partnership | null> {
@@ -429,32 +438,36 @@ export async function getOrgContactById(orgId: string, id: string): Promise<OrgC
   });
 }
 
+/** The bare insert, on a connection that is already in the company's context. The screen's form
+ * (createOrgContact) and the Session 65 CSV upload both use it, so a row gets the same defaults either way. */
+export async function insertOrgContact(c: PoolClient, orgId: string, input: OrgContactInput): Promise<OrgContact> {
+  const { rows } = await c.query<OrgContactRow>(
+    `insert into org_contacts (org_id, contact_owner_user_id, visitor_name, "position", company_org, email, phone, state, staff_size, date_visited, letter_status, onboarding_status, whatsapp_added, follow_up_date, notes)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+     returning *`,
+    [
+      orgId,
+      input.contactOwnerUserId ?? null,
+      input.visitorName,
+      input.position ?? null,
+      input.companyOrg ?? null,
+      input.email ?? null,
+      input.phone ?? null,
+      input.state ?? null,
+      input.staffSize ?? null,
+      input.dateVisited ?? null,
+      input.letterStatus ?? 'not_sent',
+      input.onboardingStatus ?? 'pending',
+      input.whatsappAdded ?? false,
+      input.followUpDate ?? null,
+      input.notes ?? null,
+    ]
+  );
+  return toOrgContact(rows[0]!);
+}
+
 export async function createOrgContact(orgId: string, input: OrgContactInput): Promise<OrgContact> {
-  return withOrgContext(orgId, async (client) => {
-    const { rows } = await client.query<OrgContactRow>(
-      `insert into org_contacts (org_id, contact_owner_user_id, visitor_name, "position", company_org, email, phone, state, staff_size, date_visited, letter_status, onboarding_status, whatsapp_added, follow_up_date, notes)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-       returning *`,
-      [
-        orgId,
-        input.contactOwnerUserId ?? null,
-        input.visitorName,
-        input.position ?? null,
-        input.companyOrg ?? null,
-        input.email ?? null,
-        input.phone ?? null,
-        input.state ?? null,
-        input.staffSize ?? null,
-        input.dateVisited ?? null,
-        input.letterStatus ?? 'not_sent',
-        input.onboardingStatus ?? 'pending',
-        input.whatsappAdded ?? false,
-        input.followUpDate ?? null,
-        input.notes ?? null,
-      ]
-    );
-    return toOrgContact(rows[0]!);
-  });
+  return withOrgContext(orgId, (client) => insertOrgContact(client, orgId, input));
 }
 
 export async function updateOrgContact(orgId: string, id: string, input: Partial<OrgContactInput>): Promise<OrgContact | null> {

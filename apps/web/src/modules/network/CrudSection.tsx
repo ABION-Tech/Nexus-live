@@ -3,6 +3,8 @@ import { Card, Button, Modal, LoadingState, ErrorState, useToast } from '../../c
 import { RelationshipTable, RelationshipForm, type FieldSchema, type TableColumn } from '../../components/network';
 import { ApiError } from '../../services/apiClient';
 import { useQuickAdd } from '../../components/navigation/quickAdd';
+import { BulkImport } from '../work/BulkImport';
+import { IMPORT_TARGETS, type ImportKind } from '../../services/bulkImportService';
 
 export interface CrudSectionProps<T extends { id: string }> {
   title: string;
@@ -29,7 +31,16 @@ export interface CrudSectionProps<T extends { id: string }> {
   // Org Database pass one keyed on their own followUpDate field; State
   // Network has no such field and simply doesn't pass this prop).
   rowClassName?: (row: T) => string | undefined;
+  /** Session 65 — shows "Import CSV" and opens the bulk upload for this screen. */
+  importKind?: ImportKind;
 }
+
+const IMPORT_TITLES: Record<ImportKind, string> = {
+  marketing: IMPORT_TARGETS.marketing.title,
+  partnerships: IMPORT_TARGETS.partnerships.title,
+  'org-contacts': IMPORT_TARGETS['org-contacts'].title,
+  cos: IMPORT_TARGETS.cos.title,
+};
 
 type ModalState<T> = { mode: 'create' } | { mode: 'edit'; row: T } | null;
 
@@ -52,6 +63,7 @@ export function CrudSection<T extends { id: string }>({
   newLabel,
   emptyTitle,
   rowClassName,
+  importKind,
 }: CrudSectionProps<T>) {
   const { show } = useToast();
   const [state, setState] = useState<
@@ -59,6 +71,7 @@ export function CrudSection<T extends { id: string }>({
   >({ status: 'loading' });
   const [modal, setModal] = useState<ModalState<T>>(null);
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   function load() {
     setState({ status: 'loading' });
@@ -126,9 +139,16 @@ export function CrudSection<T extends { id: string }>({
     <div className="nx-dashboard-overview">
       <div className="nx-app-main__header" style={{ padding: 0, marginBottom: 16 }}>
         <h1>{title}</h1>
-        <Button size="sm" onClick={() => setModal({ mode: 'create' })}>
-          {newLabel}
-        </Button>
+        <div className="nx-row" style={{ gap: 8 }}>
+          {importKind && (
+            <Button size="sm" variant="secondary" onClick={() => setImporting(true)}>
+              Import CSV
+            </Button>
+          )}
+          <Button size="sm" onClick={() => setModal({ mode: 'create' })}>
+            {newLabel}
+          </Button>
+        </div>
       </div>
 
       <Card>
@@ -150,6 +170,12 @@ export function CrudSection<T extends { id: string }>({
           />
         )}
       </Card>
+
+      {importKind && (
+        <Modal open={importing} onClose={() => setImporting(false)} title={IMPORT_TITLES[importKind]}>
+          {importing && <BulkImport kind={importKind} onDone={load} onClose={() => setImporting(false)} />}
+        </Modal>
+      )}
 
       <Modal
         open={modal !== null}

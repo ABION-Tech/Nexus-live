@@ -112,6 +112,7 @@ export function OrgDatabase({ user }: { user: CurrentUser }) {
       isLeader={user.role === 'leader'}
       newLabel="New contact"
       emptyTitle="No org contacts yet"
+      importKind="org-contacts"
       rowClassName={(row) => followUpRowClassName(row.followUpDate)}
     />
   );

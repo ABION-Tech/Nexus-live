@@ -1,3 +1,4 @@
+
 # NEXUS Session Log
 
 Carry this file + `NEXUS-PRD.md` into any new session. That's all the context needed to continue.
@@ -4904,3 +4905,29 @@ Asked: a finance module for businesses — requisitions by departments and indiv
 - Web: Finance section (leaders): home, chart of accounts, journals (drawer + new journal with live balance check + reverse), reports (P&L, balance sheet, trial balance, general ledger, each with its check), departments, finance settings (FY start, VAT/WHT %, periods).
 - Tests: `financeReports.test.ts` (19, worked example), `finance.test.ts` (8 routes), `helpers.test.ts` + `money.test.ts` (6 web), one more real-database check (ledger rules, isolation). API 429 + 10 real-DB; web 46.
 - Not deployed: Railway's trial has expired (Session 62), so the API and migration 0049 can't go live until a plan is chosen.
+
+## Session 64 — Bulk upload from CSV, tasks first (5 December 2026)
+
+Asked: bulk upload to the new app, "even if it's a CSV thing". This session is the first screen, Tasks. The same pieces (reader, checker, dialog) are built to be reused for People, Partners, Org Database and Marketing next. No migration: it uses `tasks.external_ref` from 0042.
+
+- `services/bulkImport.ts` (pure): reads a CSV (quotes, line breaks inside a cell, BOM, comma / semicolon / tab), matches columns by heading (many spellings each), and checks each row. Dates are day-first (`31/12/2026`) or ISO; a bare deadline means 17:00 Abuja, as in the Session 59 import. People are matched by email, then by a unique full name. Problems are listed per row with the line number; a bad row never stops the others. 500 rows and about 900 KB per upload.
+- `services/bulkImportService.ts`: one `withOrgContext` call. It loads the company's members, checks rows, then (on commit) inserts the good ones with their checklists and an activity-log entry. An ID is stored as `external_ref = "csv:<ID>"`, so uploading the same file again adds nothing; with no ID, a title already open in the company counts as a duplicate. Skipped rows come back as a CSV with a Problem column, ready to fix and re-upload.
+- `routes/bulkImport.ts`: `POST /api/v1/import/tasks` `{ csv, commit }`. `tasks.create` is needed; into the session's company only; commit is refused while viewing as someone else (a preview is allowed); each commit goes to the audit log as `tasks.bulk_import`. Rate-limited.
+- Web: **Import CSV** button beside the sort on Team Tasks and My Tasks. The dialog: choose a file (or paste rows) → preview (ready / already there / need fixing, with reasons) → Import. Download template, and Download rows to fix. Works on phones.
+- Tests: `bulkImport.test.ts` (17), `routes/bulkImport.test.ts` (6), `BulkImport.test.tsx` (3), and one real-Postgres check in `db.integration.test.ts`. API 452 + 11 real-DB; web 49.
+- The real-database check ran here against a fresh Postgres 16 migrated from 0001 to 0049, as `nexus_app`.
+- Not deployed: the Import CSV button calls the new endpoint, which exists only once the API is redeployed. Until then the dialog shows an error on Check.
+
+## Session 65 — Bulk upload for Marketing, Partnerships, Org Database and State Network (5 December 2026)
+
+Built on the Session 64 patch, from the zip only (no repo clone). People stays out: it creates accounts and sends invites, so it gets its own session with stricter rules. No migration: each screen is matched on what already identifies a row.
+
+- `services/bulkImportKinds.ts` (pure): one reader for all four screens. A small spec per screen holds its headings, required column, how a row is read, and what counts as the same row twice in one file. Reuses Session 64's CSV reader, heading cleaner, day-first dates (bare deadline = 17:00 Abuja), person matcher and limits. Status words are the screen's own labels only (case, spaces, underscores and punctuation ignored); no synonyms, unlike Tasks.
+- `services/bulkImportKindsService.ts`: one `withOrgContext`; checks, finds rows already there, inserts the good ones through the same insert the screen's form uses. Existing rows are never changed. "Already there": State Network = state (archived counts, as the table's unique key does); Partnerships = organisation, plus contact email when the row has one; Org Database = email, else name + company; Marketing = platform + due date + caption. Archived rows don't count except for states.
+- `networkService.ts`: `insertNetworkCos`, `insertPartnership`, `insertOrgContact` pulled out of the create functions (same SQL, same defaults; the create functions now call them). `marketingService.ts`: `createMarketingContentIn` pulled out of `createMarketingContent` (same code on a given connection).
+- `routes/bulkImport.ts`: `POST /api/v1/import/{marketing,partnerships,org-contacts,cos}`. Each needs its screen's create grant (`marketing`, `network.partnerships`, `network.org`, `network.cos`); commit refused while viewing as someone else; audited as `marketing.bulk_import`, `partnerships.bulk_import`, `org_contacts.bulk_import`, `cos.bulk_import`.
+- Web: `BulkImport` takes a `kind` (Tasks stays the default, wording unchanged). **Import CSV** on Marketing, Partnerships, Org Database and State Network (`CrudSection` takes `importKind`). Template download and rows-to-fix per screen.
+- Marketing: each row makes the calendar item plus its three chained stage tasks. Columns: Content type, Platform, Caption (required), Due date, Status, Post link, Owner, and Assignee + Deadline for Script, Production, SMM.
+- Decisions I made that you didn't spell out: Marketing requires Caption (it is part of the repeat rule); yes/no columns take yes/no/true/false/1/0/y/n; emails must look like an email; a Marketing post link must start with http:// or https://.
+- Tests added: `bulkImportKinds.test.ts`, `routes/bulkImportKinds.test.ts`, one real-Postgres check in `db.integration.test.ts`.
+- NOT verified in this session: the sandbox had no network, so no `npm install`, no full typecheck, no vitest, no Postgres. The pure rules were compiled and run with 21 checks (all pass). Run `npm ci && npm run typecheck && npm test` and the CI database job before deploying.

@@ -13,6 +13,7 @@ import {
   Building2,
   Building,
   ShieldCheck,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -44,6 +45,7 @@ export const SECTION_ICONS: Record<string, LucideIcon> = {
   'admin-group': Building2,
   'admin-company': Building,
   'admin-platform': ShieldCheck,
+  finance: Wallet,
 };
 
 export function sectionIcon(id: string): LucideIcon {

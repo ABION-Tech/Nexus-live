@@ -179,64 +179,76 @@ export async function createMarketingContent(
   input: CreateMarketingContentInput,
   actorUserId: string | null = null
 ): Promise<MarketingContentWithStages> {
-  return withOrgContext(orgId, async (client) => {
-    const content = await insertContentRow(client, orgId, input);
-    await logActivityCreated(client, { orgId, actorUserId, resourceType: 'marketing_content', resourceId: content.id });
+  return withOrgContext(orgId, (client) => createMarketingContentIn(client, orgId, input, actorUserId));
+}
 
-    const stageInputs: Record<MarketingStage, CreateTaskInput> = {
-      script: {
-        title: MARKETING_STAGE_LABELS.script,
-        assignedToUserId: input.script?.assignedToUserId,
-        deadline: input.script?.deadline,
-        department: 'marketing',
-        marketingContentId: content.id,
-      },
-      production: {
-        title: MARKETING_STAGE_LABELS.production,
-        assignedToUserId: input.production?.assignedToUserId,
-        deadline: input.production?.deadline,
-        department: 'marketing',
-        marketingContentId: content.id,
-      },
-      smm: {
-        title: MARKETING_STAGE_LABELS.smm,
-        assignedToUserId: input.smm?.assignedToUserId,
-        // SMM (post/upload) is the last stage — if no stage-specific
-        // deadline was given, it inherits the content's own due date,
-        // since "due" on the calendar means "must be posted by".
-        deadline: input.smm?.deadline ?? input.dueDate,
-        department: 'marketing',
-        marketingContentId: content.id,
-      },
-    };
+/**
+ * The same creation on a connection that is already in the company's
+ * context (Session 65: the CSV upload creates many items in one
+ * transaction). The form's createMarketingContent above wraps this.
+ */
+export async function createMarketingContentIn(
+  client: PoolClient,
+  orgId: string,
+  input: CreateMarketingContentInput,
+  actorUserId: string | null = null
+): Promise<MarketingContentWithStages> {
+  const content = await insertContentRow(client, orgId, input);
+  await logActivityCreated(client, { orgId, actorUserId, resourceType: 'marketing_content', resourceId: content.id });
 
-    // insertTaskRow is the raw insert helper — unlike taskService.createTask,
-    // it doesn't log on its own (it's also used inside an already-open
-    // transaction here, not a standalone one), so each stage task's
-    // creation is logged explicitly, same resourceType ('tasks') a
-    // directly-created task would get via createTask.
-    const scriptTask = await insertTaskRow(client, orgId, stageInputs.script);
-    await logActivityCreated(client, { orgId, actorUserId, resourceType: 'tasks', resourceId: scriptTask.id });
+  const stageInputs: Record<MarketingStage, CreateTaskInput> = {
+    script: {
+      title: MARKETING_STAGE_LABELS.script,
+      assignedToUserId: input.script?.assignedToUserId,
+      deadline: input.script?.deadline,
+      department: 'marketing',
+      marketingContentId: content.id,
+    },
+    production: {
+      title: MARKETING_STAGE_LABELS.production,
+      assignedToUserId: input.production?.assignedToUserId,
+      deadline: input.production?.deadline,
+      department: 'marketing',
+      marketingContentId: content.id,
+    },
+    smm: {
+      title: MARKETING_STAGE_LABELS.smm,
+      assignedToUserId: input.smm?.assignedToUserId,
+      // SMM (post/upload) is the last stage — if no stage-specific
+      // deadline was given, it inherits the content's own due date,
+      // since "due" on the calendar means "must be posted by".
+      deadline: input.smm?.deadline ?? input.dueDate,
+      department: 'marketing',
+      marketingContentId: content.id,
+    },
+  };
 
-    const productionTask = await insertTaskRow(client, orgId, {
-      ...stageInputs.production,
-      dependsOnTaskId: scriptTask.id,
-    });
-    await logActivityCreated(client, { orgId, actorUserId, resourceType: 'tasks', resourceId: productionTask.id });
+  // insertTaskRow is the raw insert helper — unlike taskService.createTask,
+  // it doesn't log on its own (it's also used inside an already-open
+  // transaction here, not a standalone one), so each stage task's
+  // creation is logged explicitly, same resourceType ('tasks') a
+  // directly-created task would get via createTask.
+  const scriptTask = await insertTaskRow(client, orgId, stageInputs.script);
+  await logActivityCreated(client, { orgId, actorUserId, resourceType: 'tasks', resourceId: scriptTask.id });
 
-    const smmTask = await insertTaskRow(client, orgId, {
-      ...stageInputs.smm,
-      dependsOnTaskId: productionTask.id,
-    });
-    await logActivityCreated(client, { orgId, actorUserId, resourceType: 'tasks', resourceId: smmTask.id });
-
-    return {
-      ...content,
-      stages: { script: scriptTask, production: productionTask, smm: smmTask },
-      stageCount: 3,
-      doneStageCount: 0,
-    };
+  const productionTask = await insertTaskRow(client, orgId, {
+    ...stageInputs.production,
+    dependsOnTaskId: scriptTask.id,
   });
+  await logActivityCreated(client, { orgId, actorUserId, resourceType: 'tasks', resourceId: productionTask.id });
+
+  const smmTask = await insertTaskRow(client, orgId, {
+    ...stageInputs.smm,
+    dependsOnTaskId: productionTask.id,
+  });
+  await logActivityCreated(client, { orgId, actorUserId, resourceType: 'tasks', resourceId: smmTask.id });
+
+  return {
+    ...content,
+    stages: { script: scriptTask, production: productionTask, smm: smmTask },
+    stageCount: 3,
+    doneStageCount: 0,
+  };
 }
 
 const MARKETING_CONTENT_COLUMNS = ['content_type', 'platform', 'caption', 'due_date', 'status', 'post_link', 'owner_user_id'];

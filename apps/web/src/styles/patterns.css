@@ -178,3 +178,28 @@
 .nx-taskhist time { flex: none; font-size: 12px; white-space: nowrap; }
 .nx-taskhist__line { display: block; }
 .nx-taskhist__line:first-of-type { display: inline; }
+
+/* Session 64 — bulk upload dialog */
+.nx-bulk { display: flex; flex-direction: column; gap: 12px; min-width: min(640px, 80vw); max-width: 100%; }
+.nx-bulk p { margin: 0; }
+.nx-bulk__busy { padding: 24px 0; text-align: center; color: var(--text-dim); }
+.nx-bulk__big { font-size: 18px; font-weight: 600; }
+.nx-bulk__counts { display: flex; flex-wrap: wrap; gap: 8px; }
+.nx-bulk__count { padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text-dim); }
+.nx-bulk__count strong { color: var(--text); font-size: 16px; }
+.nx-bulk__count--ok { border-color: var(--accent); }
+.nx-bulk__count--bad { border-color: var(--danger, #e5484d); }
+.nx-bulk__list { max-height: 280px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.nx-bulk__tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); }
+.nx-bulk__tag--error { border-color: var(--danger, #e5484d); }
+.nx-bulk__error { color: var(--danger, #e5484d); }
+.nx-bulk__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.nx-bulk__actions--start { justify-content: flex-start; align-items: center; }
+.nx-bulk__file { max-width: 100%; color: var(--text-dim); }
+.nx-bulk__paste summary { cursor: pointer; color: var(--text-dim); margin-bottom: 8px; }
+.nx-bulk__paste textarea { width: 100%; margin-bottom: 8px; font-family: var(--font-mono, monospace); }
+@media (max-width: 700px) {
+  .nx-bulk { min-width: 0; }
+  .nx-bulk__actions { justify-content: stretch; }
+  .nx-bulk__actions .nx-btn { flex: 1 1 auto; }
+}

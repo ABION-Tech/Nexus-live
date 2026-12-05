@@ -186,4 +186,205 @@ describe.skipIf(!ADMIN_URL || !APP_URL)('database (real Postgres)', () => {
     const changed = await asCompany(A, async (c) => (await c.query(`update tasks set title = 'hijacked' where org_id = $1`, [B])).rowCount);
     expect(changed).toBe(0);
   });
+  it('bulk CSV upload: previews, saves once, skips repeats, stays in its own company (Session 64)', async () => {
+    // The service uses the app pool from DATABASE_URL, so point it at nexus_app
+    // before the first import of db.ts.
+    process.env.DATABASE_URL = APP_URL!;
+    const { importTasksFromCsv } = await import('./services/bulkImportService.js');
+    const ada = (await admin.query<{ id: string }>(
+      `insert into users (name, email, home_org_id) values ('Bulk Ada', 'bulk-ada@x.test', $1) returning id`, [A])).rows[0]!.id;
+    await admin.query(`insert into org_memberships (user_id, org_id, role) values ($1, $2, 'team_member')`, [ada, A]);
+    const outsider = (await admin.query<{ id: string }>(
+      `insert into users (name, email, home_org_id) values ('Bulk Outsider', 'bulk-out@x.test', $1) returning id`, [B])).rows[0]!.id;
+    await admin.query(`insert into org_memberships (user_id, org_id, role) values ($1, $2, 'team_member')`, [outsider, B]);
+    const csv = [
+      'ID,Title,Status,Assignee,Deadline,Checklist',
+      'B-1,Bulk one,in progress,bulk-ada@x.test,10/12/2026,Read; Send',
+      'B-2,Bulk two,,,,',
+      ',A only,,,,',
+      'B-4,Bulk four,,bulk-out@x.test,,',
+      'B-5,Bulk five,maybe,,,',
+    ].join('\n');
+    try {
+      const preview = await importTasksFromCsv(ada, A, csv, false);
+      expect(preview).toMatchObject({ committed: false, total: 5, newCount: 2, duplicateCount: 1, errorCount: 2 });
+      expect((await admin.query(`select 1 from tasks where org_id = $1 and external_ref like 'csv:%'`, [A])).rowCount).toBe(0);
+
+      const done = await importTasksFromCsv(ada, A, csv, true);
+      expect(done.createdIds).toHaveLength(2);
+      const saved = await admin.query<{ title: string; assigned_to_user_id: string | null; status: string; deadline: string | null; ext: string }>(
+        `select title, assigned_to_user_id, status, to_char(deadline at time zone 'Africa/Lagos', 'YYYY-MM-DD HH24:MI') as deadline, external_ref as ext
+           from tasks where org_id = $1 and external_ref like 'csv:%' order by title`, [A]);
+      expect(saved.rows).toEqual([
+        { title: 'Bulk one', assigned_to_user_id: ada, status: 'in_progress', deadline: '2026-12-10 17:00', ext: 'csv:B-1' },
+        { title: 'Bulk two', assigned_to_user_id: null, status: 'not_started', deadline: null, ext: 'csv:B-2' },
+      ]);
+      expect((await admin.query(`select 1 from task_checklists where org_id = $1`, [A])).rowCount).toBe(2);
+
+      // The same file again adds nothing: the IDs are known, the titles exist.
+      const again = await importTasksFromCsv(ada, A, csv, true);
+      expect(again).toMatchObject({ newCount: 0, createdIds: [], duplicateCount: 3, errorCount: 2 });
+      expect(again.failedCsv).toMatch(/Problem/);
+
+      // Nothing leaked into the other company; a person of company B can't be assigned from A.
+      expect((await admin.query(`select 1 from tasks where org_id = $1 and external_ref like 'csv:%'`, [B])).rowCount).toBe(0);
+      expect(done.rows.find((r) => r.title === 'Bulk four')?.reasons.join(' ')).toMatch(/isn't a member/);
+    } finally {
+      await admin.query(`delete from task_checklists where org_id = $1`, [A]);
+      await admin.query(`delete from activity_log where org_id = $1`, [A]);
+      await admin.query(`delete from tasks where org_id = $1 and external_ref like 'csv:%'`, [A]);
+      await admin.query(`delete from org_memberships where user_id in ($1, $2)`, [ada, outsider]);
+      await admin.query(`delete from users where id in ($1, $2)`, [ada, outsider]);
+    }
+  });
+
+  it('bulk CSV upload for Marketing, Partnerships, Org Database and State Network (Session 65)', async () => {
+    process.env.DATABASE_URL = APP_URL!;
+    const { importKindFromCsv } = await import('./services/bulkImportKindsService.js');
+    const ada = (await admin.query<{ id: string }>(
+      `insert into users (name, email, home_org_id) values ('Kinds Ada', 'kinds-ada@x.test', $1) returning id`, [A])).rows[0]!.id;
+    await admin.query(`insert into org_memberships (user_id, org_id, role) values ($1, $2, 'team_member')`, [ada, A]);
+    const outsider = (await admin.query<{ id: string }>(
+      `insert into users (name, email, home_org_id) values ('Kinds Outsider', 'kinds-out@x.test', $1) returning id`, [B])).rows[0]!.id;
+    await admin.query(`insert into org_memberships (user_id, org_id, role) values ($1, $2, 'team_member')`, [outsider, B]);
+    const count = async (table: string, org: string) => Number((await admin.query<{ n: string }>(`select count(*) as n from ${table} where org_id = $1`, [org])).rows[0]!.n);
+    try {
+      // ----- State Network: the state is the key; an archived state still counts -----
+      await admin.query(`insert into network_cos (org_id, state, archived_at) values ($1, 'Kano', now())`, [A]);
+      const cos = ['State,Admin name,Status,WhatsApp group created,Members count', 'Borno,Ada,in progress,yes,120', 'kano,,,,', 'Yobe,,talking,,'].join('\n');
+      expect(await importKindFromCsv('cos', ada, A, cos, false)).toMatchObject({ committed: false, total: 3, newCount: 1, duplicateCount: 1, errorCount: 1 });
+      expect(await count('network_cos', A)).toBe(1);
+      const cosDone = await importKindFromCsv('cos', ada, A, cos, true);
+      expect(cosDone.createdIds).toHaveLength(1);
+      const borno = (await admin.query(`select status, whatsapp_group_created, members_count from network_cos where org_id = $1 and state = 'Borno'`, [A])).rows[0];
+      expect(borno).toEqual({ status: 'in_progress', whatsapp_group_created: true, members_count: 120 });
+      expect(await importKindFromCsv('cos', ada, A, cos, true)).toMatchObject({ newCount: 0, createdIds: [], duplicateCount: 2 });
+      expect(await count('network_cos', A)).toBe(2);
+
+      // ----- Partnerships: organisation (+ contact email when given), owner must be a member -----
+      const pt = [
+        'Organisation,Contact email,Status,Document status,Owner,Follow-up date',
+        'Acme,a@acme.test,in discussion,draft sent,kinds-ada@x.test,05/01/2027',
+        'Acme,b@acme.test,,,,',
+        'Zeta,,,,kinds-out@x.test,',
+      ].join('\n');
+      expect(await importKindFromCsv('partnerships', ada, A, pt, true)).toMatchObject({ newCount: 2, errorCount: 1 });
+      const acme = (await admin.query(`select current_status, document_status, assigned_to_user_id as owner, to_char(follow_up_date, 'YYYY-MM-DD') as f from partnerships where org_id = $1 and contact_email = 'a@acme.test'`, [A])).rows[0];
+      expect(acme).toEqual({ current_status: 'in_discussion', document_status: 'draft_sent', owner: ada, f: '2027-01-05' });
+      // Same organisation, same email → repeat; no email on the row → the organisation alone matches.
+      const ptAgain = await importKindFromCsv('partnerships', ada, A, 'Organisation,Contact email\nAcme,a@acme.test\nAcme,', true);
+      expect(ptAgain).toMatchObject({ newCount: 0, duplicateCount: 2 });
+      expect(await count('partnerships', A)).toBe(2);
+
+      // ----- Org Database: email, or name + company when there is none -----
+      const oc = ['Visitor name,Company,Email,Letter status,WhatsApp added', 'Musa,NF Ltd,musa@nf.test,sent,yes', 'Ngozi,Delta Co,,,', 'Bad,,not-an-email,,'].join('\n');
+      expect(await importKindFromCsv('org-contacts', ada, A, oc, true)).toMatchObject({ newCount: 2, errorCount: 1 });
+      const musa = (await admin.query(`select letter_status, onboarding_status, whatsapp_added from org_contacts where org_id = $1 and email = 'musa@nf.test'`, [A])).rows[0];
+      expect(musa).toEqual({ letter_status: 'sent', onboarding_status: 'pending', whatsapp_added: true });
+      expect(await importKindFromCsv('org-contacts', ada, A, 'Visitor name,Company,Email\nMUSA,Other,MUSA@nf.test\nngozi,delta co,', true)).toMatchObject({ newCount: 0, duplicateCount: 2 });
+
+      // ----- Marketing: one item and three chained stage tasks per row -----
+      const mk = [
+        'Caption,Platform,Due date,Status,Script assignee,Script deadline,SMM assignee',
+        'Meet the team,Instagram,20/12/2026,planned,kinds-ada@x.test,2026-12-08,kinds-ada@x.test',
+        'Year in review,LinkedIn,2026-12-28,,,,',
+        'Wrong person,X,,,kinds-out@x.test,,',
+      ].join('\n');
+      const mkPreview = await importKindFromCsv('marketing', ada, A, mk, false);
+      expect(mkPreview).toMatchObject({ newCount: 2, errorCount: 1 });
+      expect(await count('marketing_content', A)).toBe(0);
+      const mkDone = await importKindFromCsv('marketing', ada, A, mk, true);
+      expect(mkDone.createdIds).toHaveLength(2);
+      const items = await admin.query<{ id: string; caption: string; status: string; due: string }>(
+        `select id, caption, status, to_char(due_date, 'YYYY-MM-DD') as due from marketing_content where org_id = $1 order by caption`, [A]);
+      expect(items.rows.map((r) => [r.caption, r.status, r.due])).toEqual([['Meet the team', 'planned', '2026-12-20'], ['Year in review', 'planned', '2026-12-28']]);
+      const stageTasks = await admin.query<{ n: string; chained: string }>(
+        `select count(*) as n, count(depends_on_task_id) as chained from tasks where org_id = $1 and marketing_content_id = any($2::uuid[])`, [A, mkDone.createdIds]);
+      expect(stageTasks.rows[0]).toEqual({ n: '6', chained: '4' });
+      const script = (await admin.query(
+        `select assigned_to_user_id as who, to_char(deadline at time zone 'Africa/Lagos', 'YYYY-MM-DD HH24:MI') as dl
+           from tasks where org_id = $1 and marketing_content_id = $2 and depends_on_task_id is null`, [A, items.rows[0]!.id])).rows[0];
+      expect(script).toEqual({ who: ada, dl: '2026-12-08 17:00' });
+      expect(await importKindFromCsv('marketing', ada, A, mk, true)).toMatchObject({ newCount: 0, createdIds: [], duplicateCount: 2, errorCount: 1 });
+      expect(await count('marketing_content', A)).toBe(2);
+
+      // Nothing leaked into the other company.
+      for (const t of ['network_cos', 'partnerships', 'org_contacts', 'marketing_content']) expect(await count(t, B)).toBe(0);
+    } finally {
+      await admin.query(`delete from activity_log where org_id = $1`, [A]);
+      await admin.query(`delete from tasks where org_id = $1 and marketing_content_id is not null`, [A]);
+      await admin.query(`delete from marketing_content where org_id = $1`, [A]);
+      await admin.query(`delete from partnerships where org_id = $1`, [A]);
+      await admin.query(`delete from org_contacts where org_id = $1`, [A]);
+      await admin.query(`delete from network_cos where org_id = $1`, [A]);
+      await admin.query(`delete from org_memberships where user_id in ($1, $2)`, [ada, outsider]);
+      await admin.query(`delete from users where id in ($1, $2)`, [ada, outsider]);
+    }
+  });
+
+  it('the books: only balanced entries post, posted entries never change, leaf accounts only (Session 63)', async () => {
+    await asCompany(A, async (c) => {
+      /** Runs one statement in a savepoint and returns the error message, or null. */
+      const refused = async (sql: string, params: unknown[] = []): Promise<string | null> => {
+        await c.query('savepoint s');
+        try {
+          await c.query(sql, params);
+          await c.query('release savepoint s');
+          return null;
+        } catch (err) {
+          await c.query('rollback to savepoint s');
+          return (err as Error).message;
+        }
+      };
+      const id = async (sql: string, params: unknown[]) => (await c.query<{ id: string }>(sql, params)).rows[0]!.id;
+      const group = await id(`insert into fin_accounts (org_id, code, name, type, is_group) values ($1, '1', 'Assets', 'asset', true) returning id`, [A]);
+      const bank = await id(`insert into fin_accounts (org_id, code, name, type, parent_id) values ($1, '1000', 'Bank', 'asset', $2) returning id`, [A, group]);
+      const capital = await id(`insert into fin_accounts (org_id, code, name, type) values ($1, '3000', 'Capital', 'equity') returning id`, [A]);
+      expect(await refused(`insert into fin_accounts (org_id, code, name, type, parent_id) values ($1, '3001', 'Odd', 'equity', $2)`, [A, group])).toMatch(/same type/);
+
+      const entry = async (number: string, date: string, lines: Array<[string, number, number]>, post = true) => {
+        const e = await id(`insert into fin_journal_entries (org_id, number, entry_date) values ($1, $2, $3) returning id`, [A, number, date]);
+        let n = 0;
+        for (const [account, dr, cr] of lines) {
+          n += 1;
+          await c.query(`insert into fin_journal_lines (org_id, entry_id, line_no, account_id, debit, credit) values ($1, $2, $3, $4, $5, $6)`, [A, e, n, account, dr, cr]);
+        }
+        const err = post ? await refused(`update fin_journal_entries set status = 'posted' where id = $1`, [e]) : null;
+        return { e, err };
+      };
+
+      const good = await entry('JE-1', '2026-11-23', [[bank, 500, 0], [capital, 0, 500]]);
+      expect(good.err).toBeNull();
+      const { rows: period } = await c.query(`select status from fin_periods where org_id = $1 and month_start = '2026-11-01'`, [A]);
+      expect(period[0]?.status).toBe('open');
+
+      expect((await entry('JE-2', '2026-11-23', [[bank, 500, 0], [capital, 0, 400]])).err).toMatch(/does not balance/);
+      expect((await entry('JE-3', '2026-11-23', [[bank, 500, 0]])).err).toMatch(/at least two lines/);
+      expect(await refused(`insert into fin_journal_lines (org_id, entry_id, line_no, account_id, debit, credit) values ($1, $2, 9, $3, 1, 1)`, [A, good.e, bank])).toMatch(/check constraint|posted/);
+      expect(await refused(`insert into fin_journal_lines (org_id, entry_id, line_no, account_id, debit) values ($1, $2, 9, $3, 1)`, [A, good.e, bank])).toMatch(/posted entry/);
+      expect(await refused(`update fin_journal_lines set debit = 600 where entry_id = $1 and line_no = 1`, [good.e])).toMatch(/posted entry/);
+      expect(await refused(`delete from fin_journal_lines where entry_id = $1`, [good.e])).toMatch(/posted entry/);
+      expect(await refused(`update fin_journal_entries set memo = 'edited' where id = $1`, [good.e])).toMatch(/cannot change/);
+      expect(await refused(`delete from fin_journal_entries where id = $1`, [good.e])).toMatch(/cannot be deleted/);
+
+      const draft = await entry('JE-4', '2026-11-23', [[bank, 1, 0], [capital, 0, 1]], false);
+      expect(await refused(`insert into fin_journal_lines (org_id, entry_id, line_no, account_id, debit) values ($1, $2, 3, $3, 1)`, [A, draft.e, group])).toMatch(/group account/);
+
+      // Reversal: the one write allowed on a posted entry, once.
+      const rev = await entry('JE-5', '2026-11-24', [[bank, 0, 500], [capital, 500, 0]]);
+      expect(rev.err).toBeNull();
+      expect(await refused(`update fin_journal_entries set reversed_by_id = $2 where id = $1`, [good.e, rev.e])).toBeNull();
+      expect(await refused(`update fin_journal_entries set reversed_by_id = null where id = $1`, [good.e])).toMatch(/cannot change/);
+
+      await c.query(`insert into fin_periods (org_id, month_start, status) values ($1, '2026-10-01', 'closed'), ($1, '2026-09-01', 'locked')`, [A]);
+      expect((await entry('JE-6', '2026-10-15', [[bank, 1, 0], [capital, 0, 1]])).err).toMatch(/closed/);
+      expect((await entry('JE-7', '2026-09-15', [[bank, 1, 0], [capital, 0, 1]])).err).toMatch(/locked/);
+
+      // Company B can't see A's accounts, or post to them.
+      await c.query(`select set_config('app.current_org_id', $1, true)`, [B]);
+      expect((await c.query(`select 1 from fin_accounts`)).rowCount).toBe(0);
+      const other = await id(`insert into fin_journal_entries (org_id, number, entry_date) values ($1, 'JE-1', '2026-11-23') returning id`, [B]);
+      expect(await refused(`insert into fin_journal_lines (org_id, entry_id, line_no, account_id, debit) values ($1, $2, 1, $3, 1)`, [B, other, bank])).toMatch(/account not found/);
+    });
+  });
 });

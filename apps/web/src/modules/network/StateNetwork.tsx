@@ -71,6 +71,7 @@ export function StateNetwork({ user }: { user: CurrentUser }) {
       isLeader={user.role === 'leader'}
       newLabel="New state contact"
       emptyTitle="No state contacts yet"
+      importKind="cos"
     />
   );
 }

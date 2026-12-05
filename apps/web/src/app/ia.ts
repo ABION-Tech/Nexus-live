@@ -170,6 +170,26 @@ export const IA: IaSection[] = [
       { id: 'company-docs', label: 'Company Docs', path: '/knowledge/company-docs', built: true },
     ],
   },
+  // Session 63 — Finance ("NEXUS Finance module PRD"), Phase 1: the books.
+  // A new top-level section, numbered after the PRD §7.2 set: it is a new
+  // module of its own, not a subsection of an existing one. Shown to
+  // leaders only for now (permissionGated); the server's `finance` grants
+  // are the real boundary, as for every section here.
+  {
+    id: 'finance',
+    number: '12',
+    label: 'Finance',
+    path: '/finance',
+    permissionGated: true,
+    subsections: [
+      { id: 'overview', label: 'Finance home', path: '/finance', built: true },
+      { id: 'accounts', label: 'Chart of accounts', path: '/finance/accounts', built: true },
+      { id: 'journals', label: 'Journals', path: '/finance/journals', built: true },
+      { id: 'reports', label: 'Reports', path: '/finance/reports', built: true },
+      { id: 'departments', label: 'Departments', path: '/finance/departments', built: true },
+      { id: 'settings', label: 'Finance settings', path: '/finance/settings', built: true },
+    ],
+  },
   {
     id: 'analytics',
     number: '07',

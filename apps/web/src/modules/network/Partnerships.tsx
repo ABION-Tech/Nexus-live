@@ -118,6 +118,7 @@ export function Partnerships({ user }: { user: CurrentUser }) {
       isLeader={user.role === 'leader'}
       newLabel="New partnership"
       emptyTitle="No partnerships yet"
+      importKind="partnerships"
       rowClassName={(row) => followUpRowClassName(row.followUpDate)}
     />
   );

@@ -45,6 +45,12 @@ import { TeamMembers } from '../modules/people/TeamMembers';
 import { Overview as PeopleOverview } from '../modules/people/Overview';
 import { Attendance as PeopleAttendance } from '../modules/people/Attendance';
 import { Leave } from '../modules/people/Leave';
+import { FinanceHome } from '../modules/finance/FinanceHome';
+import { ChartOfAccounts } from '../modules/finance/ChartOfAccounts';
+import { Journals } from '../modules/finance/Journals';
+import { Reports as FinanceReports } from '../modules/finance/Reports';
+import { Departments } from '../modules/finance/Departments';
+import { FinanceSettings } from '../modules/finance/FinanceSettings';
 import { Onboarding } from '../modules/people/Onboarding';
 import { EodReport } from '../modules/comms-ops/EodReport';
 import { FailsafeAlerts } from '../modules/comms-ops/FailsafeAlerts';
@@ -434,6 +440,14 @@ function renderSubsection(section: IaSection, sub: IaSubsection, user: CurrentUs
     if (sub.id === 'attendance') return <PeopleAttendance />;
     if (sub.id === 'leave') return <Leave user={user} />;
     if (sub.id === 'onboarding') return <Onboarding user={user} />;
+  }
+  if (section.id === 'finance') {
+    if (sub.id === 'overview') return <FinanceHome />;
+    if (sub.id === 'accounts') return <ChartOfAccounts />;
+    if (sub.id === 'journals') return <Journals />;
+    if (sub.id === 'reports') return <FinanceReports />;
+    if (sub.id === 'departments') return <Departments />;
+    if (sub.id === 'settings') return <FinanceSettings />;
   }
   if (section.id === 'comms-ops') {
     if (sub.id === 'eod-report') return <EodReport user={user} />;

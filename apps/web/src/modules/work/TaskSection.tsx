@@ -4,6 +4,7 @@ import { Card, Modal, StatusBadge, PriorityBadge, ProgressBar, LoadingState, Err
 import { RelationshipTable, RelationshipForm, type FieldSchema, type TableColumn } from '../../components/network';
 import { ApiError, QueuedOfflineError } from '../../services/apiClient';
 import { TaskDrawer } from './TaskDrawer';
+import { BulkImport } from './BulkImport';
 import { archiveTask, createTask, updateTask, type TaskCreateInput, type TaskUpdateInput } from '../../services/taskService';
 import { fetchPeople } from '../../services/peopleService';
 import type { CurrentUser } from '../../services/authService';
@@ -124,6 +125,7 @@ export function TaskSection({ title, emptyTitle, newLabel, user, fetchList, head
   const [drawerTask, setDrawerTask] = useState<Task | null>(null);
   const [formModal, setFormModal] = useState<{ mode: 'create' } | { mode: 'edit'; row: Task } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false); // Session 64
 
   useEffect(() => {
     let cancelled = false;
@@ -460,11 +462,16 @@ export function TaskSection({ title, emptyTitle, newLabel, user, fetchList, head
               </span>
             }
             toolbar={
-              <select className="nx-select nx-select--sm" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort">
-                <option value="newest">Newest added</option>
-                <option value="deadline">Deadline</option>
-                <option value="priority">Priority</option>
-              </select>
+              <>
+                <button type="button" className="nx-chipbtn" onClick={() => setImporting(true)}>
+                  Import CSV
+                </button>
+                <select className="nx-select nx-select--sm" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort">
+                  <option value="newest">Newest added</option>
+                  <option value="deadline">Deadline</option>
+                  <option value="priority">Priority</option>
+                </select>
+              </>
             }
             defaultHidden={['support']}
             columns={columns}
@@ -487,6 +494,10 @@ export function TaskSection({ title, emptyTitle, newLabel, user, fetchList, head
         user={user}
         peopleById={peopleById}
       />
+
+      <Modal open={importing} onClose={() => setImporting(false)} title="Import tasks from CSV">
+        {importing && <BulkImport onDone={load} onClose={() => setImporting(false)} />}
+      </Modal>
 
       <Modal
         open={formModal !== null}

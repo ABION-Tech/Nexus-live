@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Card, Badge, Button, Select, LoadingState, ErrorState, EmptyState, Table, type TableColumn } from '../../components/ui';
+import { Card, Badge, Button, Modal, Select, LoadingState, ErrorState, EmptyState, Table, type TableColumn } from '../../components/ui';
+import { BulkImport } from '../work/BulkImport';
 import { fetchPeople } from '../../services/peopleService';
 import { fetchMarketingContent } from '../../services/marketingService';
 import type { MarketingContentItem, MarketingContentStatus } from '@nexus/shared';
@@ -33,6 +34,7 @@ function statusTone(status: MarketingContentStatus): 'neutral' | 'info' | 'succe
 export function Marketing() {
   const [state, setState] = useState<ListState>({ status: 'loading' });
   const [statusFilter, setStatusFilter] = useState('');
+  const [importing, setImporting] = useState(false);
   const navigate = useNavigate();
   const [names, setNames] = useState<Map<string, string>>(new Map());
   useEffect(() => {
@@ -96,10 +98,17 @@ export function Marketing() {
     <div className="nx-page nx-view-enter">
       <div className="nx-row nx-row--between">
         <h2>Marketing</h2>
-        <Link to="/comms-ops/marketing/new">
-          <Button>New content</Button>
-        </Link>
+        <div className="nx-row" style={{ gap: 8 }}>
+          <Button variant="secondary" onClick={() => setImporting(true)}>Import CSV</Button>
+          <Link to="/comms-ops/marketing/new">
+            <Button>New content</Button>
+          </Link>
+        </div>
       </div>
+
+      <Modal open={importing} onClose={() => setImporting(false)} title="Import marketing content from CSV">
+        {importing && <BulkImport kind="marketing" onDone={load} onClose={() => setImporting(false)} />}
+      </Modal>
 
       {state.status === 'loading' && <LoadingState label="Loading content calendar…" />}
       {state.status === 'error' && (

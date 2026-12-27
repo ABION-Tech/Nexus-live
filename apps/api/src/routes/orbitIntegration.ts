@@ -142,6 +142,15 @@ export async function registerOrbitIntegrationRoutes(app: FastifyInstance) {
     }
   });
 
+  app.get('/links', async (req, reply) => {
+    const user = req.sessionUser!;
+    const { rows } = await pool.query(
+      'select orbit_link_id as link_id, orbit_workspace_name as workspace_name, status, created_at, confirmed_at, revoked_at from orbit_account_links where nexus_user_id = $1 order by created_at desc',
+      [user.userId]
+    );
+    return reply.send({ links: rows });
+  });
+
   app.post('/links/:id/revoke', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!UUID.test(id)) return reply.status(404).send({ error: 'not_found', message: 'Link not found.' });

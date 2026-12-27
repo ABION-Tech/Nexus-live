@@ -112,7 +112,7 @@ The reference values are opaque identifiers. They are not accepted as proof of u
 
 ### 3.4 Unlink
 
-Either product may initiate unlink only after an authenticated, appropriately privileged user action. Nexus currently calls Orbit's `POST /api/integrations/nexus/links/{link_id}/revoke` endpoint using the same HMAC service authentication. Both sides mark the link revoked and stop future cross-product operations. Unlink does not delete users, workspaces, campaigns, tasks or subscriptions. Keep an audit record.
+Either product may initiate unlink only after an authenticated, appropriately privileged user action. Nexus currently calls Orbit's `POST /api/integrations/nexus/links/{link_id}/revoke` endpoint using the same HMAC service authentication. Both sides mark the link revoked and stop future cross-product operations. Nexus Account settings exposes the signed-in user's active Orbit links and a user-initiated disconnect control. Unlink does not delete users, workspaces, campaigns, tasks or subscriptions. Keep an audit record.
 
 ## 4. Optional organisation/workspace mapping
 

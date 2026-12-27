@@ -3,6 +3,7 @@ import { Avatar, Badge, Button, Card, Input, useToast } from '../../components/u
 import { logout, requestPasswordLink } from '../../services/authService';
 import type { CurrentUser } from '../../services/authService';
 import { createPersonalKey, listPersonalKeys, revokePersonalKey, type PersonalKey } from '../../services/personalKeyService';
+import { apiClient } from '../../services/apiClient';
 
 const ROLE_LABELS: Record<string, string> = {
   leader: 'Leader',
@@ -58,6 +59,7 @@ export function Account({ user }: { user: CurrentUser }) {
         </div>
       </Card>
 
+      <OrbitConnection />
       <PersonalKeys />
     </div>
   );
@@ -70,6 +72,76 @@ function when(iso: string | null): string {
   if (mins < 60) return `Used ${mins} min ago`;
   if (mins < 1440) return `Used ${Math.round(mins / 60)} h ago`;
   return `Used ${new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+}
+
+type OrbitLink = { link_id: string | null; workspace_name: string; status: 'pending' | 'confirmed' | 'revoked'; created_at: string; confirmed_at: string | null; revoked_at: string | null };
+
+function OrbitConnection() {
+  const { show } = useToast();
+  const [links, setLinks] = useState<OrbitLink[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function load() {
+    try {
+      const result = await apiClient.get<{ links: OrbitLink[] }>('/integrations/orbit/links');
+      setLinks(result.links);
+    } catch (err) {
+      show(err instanceof Error ? err.message : 'Could not load Orbit connections.', 'danger');
+      setLinks([]);
+    }
+  }
+
+  useEffect(() => { void load(); }, []);
+
+  async function disconnect(link: OrbitLink) {
+    if (!link.link_id || !window.confirm(`Disconnect Orbit workspace "${link.workspace_name}" from your Nexus account? Orbit's data and subscription will remain untouched.`)) return;
+    setBusy(link.link_id);
+    try {
+      await apiClient.post(`/integrations/orbit/links/${link.link_id}/revoke`, {});
+      show('Orbit account disconnected. Orbit remains available independently.', 'success');
+      await load();
+    } catch (err) {
+      show(err instanceof Error ? err.message : 'Could not disconnect Orbit.', 'danger');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 560 }}>
+      <div>
+        <h3 style={{ margin: 0, fontSize: 16 }}>Orbit connection</h3>
+        <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-dim)' }}>
+          Manage the optional link between your personal Nexus and Orbit identities. Disconnecting does not delete Orbit workspaces, content or subscriptions.
+        </p>
+      </div>
+      {links === null ? (
+        <span style={{ fontSize: 13, color: 'var(--muted)' }}>Loading connections…</span>
+      ) : links.length === 0 ? (
+        <span style={{ fontSize: 13, color: 'var(--muted)' }}>No Orbit accounts linked.</span>
+      ) : (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {links.map((link) => (
+            <li key={link.link_id ?? link.created_at} className="nx-row nx-row--between" style={{ border: '1px solid var(--border2)', borderRadius: 'var(--radius)', padding: '10px 12px', gap: 12 }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600 }}>{link.workspace_name}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  {link.status === 'confirmed' ? 'Connected' : link.status === 'pending' ? 'Approval pending' : 'Disconnected'}
+                  {' · '}
+                  {new Date(link.confirmed_at || link.created_at).toLocaleDateString('en-GB')}
+                </div>
+              </div>
+              {link.status === 'confirmed' && link.link_id && (
+                <Button size="sm" variant="ghost" onClick={() => disconnect(link)} disabled={busy === link.link_id}>
+                  {busy === link.link_id ? 'Disconnecting…' : 'Disconnect'}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
 }
 
 function PersonalKeys() {

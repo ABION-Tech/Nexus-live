@@ -116,15 +116,22 @@ motion (§2.7). Not a build item until those get a real pass.
   update) — never done.
 - ~~`task_assignees` (0032)~~ — ✅ verified live, see A1 above.
 
-**Infrastructure not wired up:**
-- No real external scheduler (n8n Cloud / cron-job.org) hits
-  `POST /automation/maintenance/run/:jobKey` or
-  `POST /billing/maintenance/run` — both routes exist, confirmed
-  present, nothing calls them automatically.
-- `apps/scheduler` has `node-cron`/`pino`/`tsx` as intended deps but has
-  never been deployed anywhere that can reach `apps/api` — confirmed:
-  no deployment config (`vercel.json`/`render.yaml`/etc.) exists
-  anywhere in the repo for either app.
+**Infrastructure status — live verification override (27 December 2026):**
+
+- `apps/scheduler` is deployed in the Railway production environment.
+  Railway reports the service's latest deployment as successful, and
+  runtime logs from 26–27 Dec show repeated `maintenance run succeeded`
+  entries at approximately 30-minute intervals. Verify per-job outcomes;
+  do not activate n8n or cron-job.org for the same jobs concurrently.
+- The nightly Postgres backup workflow is present but failing. The
+  26 Dec run confirms the GitHub Actions secret
+  `MIGRATION_DATABASE_URL` is missing. Railway's variable of the same
+  name is a separate store. The backup workflow also needs its
+  `pg_dump` client aligned with the live PostgreSQL 18 service.
+- Railway currently reports no Postgres volume backups and no backup
+  schedules. See execution backlog and issue #2.
+- A public Postgres TCP proxy is active. Audit consumers and remove it
+  after a controlled migration; see issue #3.
 
 **Real product decisions still deferred:**
 - "Start impersonation" UI trigger — confirmed absent from

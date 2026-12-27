@@ -71,6 +71,19 @@ function SignIn() {
   const [roster, setRoster] = useState<DevRosterUser[] | null>(null);
 
   useEffect(() => {
+    if (window.location.pathname === '/connect/orbit') {
+      const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      const intent = params.get('intent') || '';
+      const request = params.get('request') || '';
+      if (/^[0-9a-f-]{36}$/i.test(intent) && /^[A-Za-z0-9_-]{30,100}$/.test(request)) {
+        try {
+          sessionStorage.setItem('nexus.postAuthReturnTo', JSON.stringify({
+            returnTo: window.location.pathname + window.location.hash,
+            savedAt: Date.now(),
+          }));
+        } catch { /* no persistent storage: user can sign in and retry the Orbit link */ }
+      }
+    }
     fetchAuthMethods().then(setMethods);
     fetchDevRoster().then(setRoster);
   }, []);

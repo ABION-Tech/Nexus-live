@@ -6,7 +6,7 @@ name: CI
 #
 # Two jobs:
 #   checks   — typecheck, lint, every unit test, production build.
-#   database — a real Postgres 16, migrated from scratch the way Railway's
+#   database — a real Postgres 18, migrated from scratch the way Railway's
 #              preDeploy does, then src/db.integration.test.ts as the app's
 #              own RLS-bound role (company isolation, privileged-function
 #              grants, the scheduler's dispatch query). This is the job
@@ -46,7 +46,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_USER: nexus
           POSTGRES_PASSWORD: ci-only

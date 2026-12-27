@@ -6,7 +6,7 @@
 | Web app (PWA) | Vercel project `nexus-live` (root `apps/web`) | **https://app.nexusabion.com** (the old `nexus-live-neon.vercel.app` redirects here) |
 | API | Railway project `nexus`, service `api` (`apps/api/Dockerfile`) | https://api-production-6e64.up.railway.app |
 | Scheduler | Railway service `scheduler` (`apps/scheduler/Dockerfile`) | private only — calls `api.railway.internal:3001` |
-| Database | Railway `Postgres` (PG 17, volume in `iad`) | private only |
+| Database | Railway `Postgres` (PostgreSQL 18 image, volume in `iad`) | private endpoint available; public TCP proxy remains enabled pending consumer audit (issue #3) |
 | File storage | Railway bucket `nexus-files` (S3-compatible, `iad`) | presigned URLs only |
 
 **How the pieces talk.** The browser only ever talks to the Vercel
@@ -154,6 +154,17 @@ app's own `STORAGE_*` bucket/creds — PRD §13.12 requires backup access
 isolated from production application credentials, so a compromised app
 credential can't also delete the backups.
 
+**Current backup status (27 December 2026): NOT VERIFIED.** Railway
+reports no database volume backups and no automatic backup schedules.
+The latest nightly GitHub Actions run failed because the repository
+Actions secret `MIGRATION_DATABASE_URL` is missing; the R2 upload step
+was skipped. The `MIGRATION_DATABASE_URL` variable visible in Railway
+is separate from GitHub Actions secrets and is not inherited by the
+workflow. Configure the repository secret in GitHub → Settings → Secrets
+and variables → Actions. Never put the connection string in this file,
+an issue, a commit or a chat message. The other four R2 secrets must
+also be confirmed. Track recovery and restore verification in issue #2.
+
 **Note on Path A (Supabase Cloud) free tier:** Supabase's own automated
 backups are a Pro-tier ($25/mo) feature — the free tier has none by
 default. This workflow is what provides backups at all on the free
@@ -200,48 +211,26 @@ distinguishes "backup exists" from "verified restorable"):**
 
 ## Scheduler (PRD §12 / §10.6)
 
-`apps/scheduler` (in-process `node-cron`, its own `Dockerfile`) is one
-option but isn't deployed by default. Two external alternatives exist
-instead — pick one, don't run more than one against the same secrets
-or the same job fires twice:
+**Current production scheduler (verified 27 December 2026).** The
+Railway `scheduler` service is deployed from `apps/scheduler/Dockerfile`
+in the production environment. Railway reports its latest deployment as
+successful. Runtime logs for 26–27 December show repeated
+`maintenance run succeeded` entries at approximately 30-minute
+intervals. This is live evidence that the scheduler process is running;
+it does not replace checking the result of each individual maintenance
+job.
 
-**Option 1 — n8n (PRD §5's named scheduler).** Import
-`n8n/nexus-maintenance-schedule.json` into n8n Cloud (or a self-hosted
-instance): Workflows → Import from File. Before activating it, set
-these under n8n's **Variables** (Cloud: Settings → Variables — not
-plain env vars, which n8n Cloud restricts `$env` access to by default):
-`NEXUS_API_BASE_URL`, `AUTOMATION_MAINTENANCE_SECRET`,
-`CALENDAR_MAINTENANCE_SECRET`, `BILLING_MAINTENANCE_SECRET`. Toggle the
-workflow active once the variables are set. This file was generated
-against n8n's documented node schema (Schedule Trigger + HTTP Request)
-but has **not been round-tripped through an actual n8n import** in
-this environment — no live instance was available to verify it opens
-clean. Check the first scheduled run's execution log after import
-before trusting the schedule unattended.
+Use the Railway scheduler as the single active scheduler for this
+environment. Do **not** activate the n8n or cron-job.org alternatives
+for the same maintenance jobs at the same time, or jobs may run twice.
+The external alternatives in `n8n/nexus-maintenance-schedule.json` and
+`scripts/setup-cron-job-org.mjs` are migration options only. Before
+switching, plan a controlled handover, disable the current Railway
+scheduler, verify no duplicate jobs, and check the new scheduler's
+execution history.
 
-**Option 2 — cron-job.org (no self-hosting, simplest for a handful of
-jobs).** Run `scripts/setup-cron-job-org.mjs` once:
-```bash
-CRON_JOB_ORG_API_KEY=<from console.cron-job.org Settings> \
-API_BASE_URL=https://api.yourdomain.com \
-AUTOMATION_MAINTENANCE_SECRET=... \
-CALENDAR_MAINTENANCE_SECRET=... \
-BILLING_MAINTENANCE_SECRET=... \
-node scripts/setup-cron-job-org.mjs --dry-run   # then re-run without --dry-run
-```
-It's idempotent (checks existing job titles before creating) and
-respects cron-job.org's own rate limits. Its request/response contract
-was pulled directly from cron-job.org's published REST API docs at
-build time, not from memory — still worth confirming the first job's
-execution history in the console after the real run, same as Option 1.
-
-**Session 60: all nine §12 jobs are built.** `daily_recurring_tasks`
-(10:00) and `hourly_follow_up` (hourly, 08:00–19:00 weekdays) now run on
-0047's columns, and the built-in scheduler service (`apps/scheduler`)
-schedules them with the other seven. If you use an external scheduler
-instead, add both. Neither does anything until a task has "Repeats" or
-"Nudge if no update for" set.
-
+Keep job ownership, timezone, retry behaviour and maintenance secrets
+documented in one place.
 
 ## Personal keys bootstrap (Session 56)
 

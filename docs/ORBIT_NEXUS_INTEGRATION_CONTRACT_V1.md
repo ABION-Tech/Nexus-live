@@ -268,6 +268,7 @@ Acceptance: Orbit standalone registration, login, workspace creation, core campa
 The first Orbit and Nexus code slices implement **identity linking only**:
 
 - Orbit: native-authenticated link-intent creation, server-managed intent storage, one-time request hash, Nexus HMAC verification, replay nonce storage, intent inspection, idempotent link completion and service-side revocation.
-- Nexus: leader-only authenticated intent preview/approval, durable approval ID for safe retry, Orbit service calls, and local audit state.
+- Nexus: authenticated user-level intent preview/approval (no leader requirement for personal identity linking), durable approval ID and stable pseudonymous Nexus user reference, Orbit service calls, revocation and local audit state.
 - The initial account-link approval does not create a workspace/organisation mapping. Mapping, launch grants, campaign-to-task hand-off and customer-facing settings UI remain subsequent milestones.
+- Organisation leader approval is reserved for the later organisation/workspace mapping step; identity linking proves control of the two individual accounts only.
 - Neither side has been deployed or had its production database migrated. Environment credentials are not configured by these commits.

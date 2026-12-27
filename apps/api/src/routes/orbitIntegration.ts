@@ -116,7 +116,7 @@ export async function registerOrbitIntegrationRoutes(app: FastifyInstance) {
           [id]
         );
         record = existing.rows[0];
-        if (!record || record.nexus_user_id !== user.userId || record.nexus_org_id !== user.orgId || record.orbit_request_hash !== requestHash) {
+        if (!record || record.nexus_user_id !== user.userId || record.orbit_request_hash !== requestHash) {
           return reply.status(409).send({ error: 'link_conflict', message: 'This Orbit request has already been claimed by a different account or organisation.' });
         }
         if (record.status === 'revoked') return reply.status(409).send({ error: 'link_revoked', message: 'This connection request was revoked.' });

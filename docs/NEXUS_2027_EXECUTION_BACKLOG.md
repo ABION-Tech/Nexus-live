@@ -14,6 +14,7 @@ This backlog starts with protecting production data and controlling access. Cros
 | Railway production | API, scheduler and Postgres latest deployments report `SUCCESS`; no pending staged work was reported. | Monitor |
 | Database | Railway Postgres service uses image `ghcr.io/railwayapp-templates/postgres-ssl:18`; volume mounted at `/var/lib/postgresql/data`. | P0 |
 | Backups | Railway reports zero backups and zero backup schedules. Nightly GitHub workflow failed for every recorded run 17–26 Dec. | **P0 blocker** |
+| Railway plan | Railway refused to create a DAILY volume backup schedule because the workspace is not on Pro; no schedule was created. | Backup plan decision |
 | Backup failure root cause | 26 Dec job failed before connecting: GitHub Actions secret `MIGRATION_DATABASE_URL` is missing. R2 upload step was skipped. | **P0 blocker** |
 | Backup client version | Workflow used `postgres:16` while live DB image is major version 18. PostgreSQL states that pg_dump cannot dump from a server newer than its own major version. | **P0 fix** |
 | Database exposure | An ACTIVE public TCP proxy exists on production Postgres port 5432. | **P0 security hardening** |
@@ -30,6 +31,7 @@ This backlog starts with protecting production data and controlling access. Cros
 - [ ] Add the GitHub Actions secret `MIGRATION_DATABASE_URL` from the approved Railway migration credential.
 - [ ] Confirm `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY`, `BACKUP_R2_ENDPOINT` and `BACKUP_BUCKET` exist and point to a dedicated backup bucket.
 - [ ] Confirm R2 lifecycle retention is at least 30 days.
+- [ ] Decide whether to upgrade Railway to Pro for native daily volume backups; otherwise restore and independently verify the existing R2 workflow (preferred short-term path if upgrade is not justified).
 - [x] Align the backup workflow's pg_dump client to PostgreSQL 18 in this branch.
 - [ ] Run workflow_dispatch manually after secrets are in place.
 - [ ] Verify a dated, non-empty dump appears in R2 and `pg_restore -l` can read it.

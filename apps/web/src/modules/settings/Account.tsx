@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Avatar, Badge, Button, Card, Input, useToast } from '../../components/ui';
 import { logout, requestPasswordLink } from '../../services/authService';
 import type { CurrentUser } from '../../services/authService';
@@ -81,7 +81,7 @@ function OrbitConnection() {
   const [links, setLinks] = useState<OrbitLink[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
       const result = await apiClient.get<{ links: OrbitLink[] }>('/integrations/orbit/links');
       setLinks(result.links);
@@ -89,9 +89,9 @@ function OrbitConnection() {
       show(err instanceof Error ? err.message : 'Could not load Orbit connections.', 'danger');
       setLinks([]);
     }
-  }
+  }, [show]);
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [load]);
 
   async function disconnect(link: OrbitLink) {
     if (!link.link_id || !window.confirm(`Disconnect Orbit workspace "${link.workspace_name}" from your Nexus account? Orbit's data and subscription will remain untouched.`)) return;

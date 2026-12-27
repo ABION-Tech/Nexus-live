@@ -23,6 +23,7 @@ Registered under `/api/v1/integrations/orbit`:
 
 - `POST /link-intents/:id/preview` — authenticated Nexus user previews the Orbit workspace and expiry; the one-time proof is sent in the JSON body, not a URL.
 - `POST /link-intents/:id/approve` — authenticated user explicitly approves linking their own Nexus identity to the Orbit identity that initiated the request.
+- `GET /links` — lists the signed-in user's Orbit identity links.
 - `POST /links/:id/revoke` — linked user or current organisation leader may revoke the connection.
 
 Personal account linking does not require organisation-leader status. A future organisation-to-workspace mapping must be a separate, explicitly approved leader action.

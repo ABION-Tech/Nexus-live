@@ -11,10 +11,10 @@
 # able to touch backups; a leaked backup credential should not be able
 # to touch the live app's file storage. Two separate blast radii.
 #
-# Runs via `docker run postgres:16 pg_dump ...` rather than apt-installing
-# a client, so the pg_dump version always matches the server (16) this
-# repo's docker-compose.yml and Supabase both run, without tracking a
-# separate apt/pgdg version pin here.
+# Runs via `docker run postgres:18 pg_dump ...` rather than apt-installing
+# a client. The live Railway production database is configured with the
+# PostgreSQL 18 image; keep this client on the same major version so pg_dump
+# can read the production server. Re-check this pin after any DB major upgrade.
 #
 # Retention (PRD §13.12 minimum 30 days) is enforced by an R2 lifecycle
 # rule on the backup bucket, not by logic in this workflow — one-time
@@ -55,7 +55,7 @@ jobs:
           # -Fc = pg_dump's custom compressed format, restorable with
           # pg_restore directly (no separate gzip step, no plain-SQL
           # ordering issues on restore).
-          docker run --rm postgres:16 pg_dump "$MIGRATION_DATABASE_URL" -Fc > nexus_backup.dump
+          docker run --rm postgres:18 pg_dump "$MIGRATION_DATABASE_URL" -Fc > nexus_backup.dump
           echo "dump_size=$(du -h nexus_backup.dump | cut -f1)" >> "$GITHUB_ENV"
 
       - name: Upload to R2 (dedicated backup bucket, not app storage)

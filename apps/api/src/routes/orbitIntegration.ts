@@ -47,14 +47,10 @@ async function callOrbit(method: string, path: string, body: unknown = {}, extra
   return payload;
 }
 
-function requireLeader(req: any, reply: any): boolean {
+function requireSignedInUser(req: any, reply: any): boolean {
   const user = req.sessionUser!;
   if (user.impersonatedBy) {
     reply.status(403).send({ error: 'forbidden', message: 'Account linking cannot be approved while impersonating another user.' });
-    return false;
-  }
-  if (user.role !== 'leader') {
-    reply.status(403).send({ error: 'forbidden', message: 'Only an organisation leader can approve an Orbit account connection.' });
     return false;
   }
   return true;
@@ -63,9 +59,9 @@ function requireLeader(req: any, reply: any): boolean {
 export async function registerOrbitIntegrationRoutes(app: FastifyInstance) {
   app.addHook('preHandler', app.requireAuth);
 
-  // Read-only preview. Orbit validates the one-time request token and returns only the workspace label and expiry.
+  // Read-only preview. The signed-in Nexus user proves control of their own account; organisation admin approval is reserved for tenant mapping.
   app.get('/link-intents/:id', async (req, reply) => {
-    if (!requireLeader(req, reply)) return;
+    if (!requireSignedInUser(req, reply)) return;
     const { id } = req.params as { id: string };
     const { request } = req.query as { request?: string };
     if (!UUID.test(id) || !request) return reply.status(404).send({ error: 'not_found', message: 'That Orbit connection request is invalid or expired.' });
@@ -78,10 +74,10 @@ export async function registerOrbitIntegrationRoutes(app: FastifyInstance) {
     }
   });
 
-  // Approval is an explicit authenticated user action. Persist the approval id before calling Orbit,
+  // Approval is an explicit authenticated user action by the same Nexus identity. Leader status is not required for personal account linking; persist the approval id before calling Orbit,
   // so a retry after a timeout reuses the same idempotency identity.
   app.post('/link-intents/:id/approve', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req, reply) => {
-    if (!requireLeader(req, reply)) return;
+    if (!requireSignedInUser(req, reply)) return;
     const { id } = req.params as { id: string };
     const { request } = (req.body as { request?: string }) ?? {};
     if (!UUID.test(id) || typeof request !== 'string' || request.length < 30 || request.length > 100) {

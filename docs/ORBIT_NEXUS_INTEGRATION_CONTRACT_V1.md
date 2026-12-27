@@ -83,25 +83,26 @@ After explicit approval, Nexus calls:
 
 **Orbit endpoint**
 
-`POST /api/v1/integrations/nexus/link-intents/{link_intent_id}/complete`
+`POST /api/integrations/nexus/link-intents/{link_intent_id}/complete`
 
-Authentication: Nexus service identity with scope `orbit.link.complete`. Request:
+Authentication: Nexus service identity using the Orbit bootstrap HMAC contract. Request:
+
 ```json
 {
   "approval_id": "uuid",
   "nexus_user_ref": "opaque-stable-reference",
-  "nexus_org_ref": "opaque-stable-reference",
-  "approved_at": "2026-12-27T12:03:00Z",
-  "request_id": "uuid"
+  "request": "the-original-one-time-Orbit-request-value"
 }
 ```
 
-Orbit validates the Nexus service identity, audience, scope, link-intent status, expiry and one-time nonce. It confirms the Orbit user/workspace are still active and stores the Nexus references against the existing Orbit identities. Nexus stores the reciprocal mapping only after Orbit confirms completion. Use a durable pending/confirmed state and reconciliation for partial failure; never report a link as active on only one side.
+Orbit validates the Nexus HMAC service identity, timestamp, single-use nonce, one-time request hash, link-intent status and expiry. It confirms the Orbit user/workspace are still active and stores the Nexus user reference against the existing Orbit identity. Organisation/workspace mapping remains a separate later approval; this account-link approval does not create a tenant mapping.
 
 Response `200`:
+
 ```json
 {
   "link_id": "uuid",
+  "approval_id": "uuid",
   "status": "confirmed",
   "linked_at": "2026-12-27T12:03:01Z"
 }
@@ -111,7 +112,7 @@ The reference values are opaque identifiers. They are not accepted as proof of u
 
 ### 3.4 Unlink
 
-Either product may initiate unlink only after an authenticated, appropriately privileged user action. The initiating service calls the peer's authenticated unlink endpoint with a stable `link_id`, reason code and request ID. Both sides mark the link revoked, invalidate connected launch grants and stop future cross-product operations. Unlink does not delete users, workspaces, campaigns, tasks or subscriptions. Keep an audit record.
+Either product may initiate unlink only after an authenticated, appropriately privileged user action. Nexus currently calls Orbit's `POST /api/integrations/nexus/links/{link_id}/revoke` endpoint using the same HMAC service authentication. Both sides mark the link revoked and stop future cross-product operations. Unlink does not delete users, workspaces, campaigns, tasks or subscriptions. Keep an audit record.
 
 ## 4. Optional organisation/workspace mapping
 
@@ -260,3 +261,13 @@ Acceptance: Orbit standalone registration, login, workspace creation, core campa
 - Unified billing and metering
 - Broad Nexus-to-Orbit AI context access
 - Production deployment, production credentials or schema changes
+
+
+## 11. Initial implementation status (2026-12-27)
+
+The first Orbit and Nexus code slices implement **identity linking only**:
+
+- Orbit: native-authenticated link-intent creation, server-managed intent storage, one-time request hash, Nexus HMAC verification, replay nonce storage, intent inspection, idempotent link completion and service-side revocation.
+- Nexus: leader-only authenticated intent preview/approval, durable approval ID for safe retry, Orbit service calls, and local audit state.
+- The initial account-link approval does not create a workspace/organisation mapping. Mapping, launch grants, campaign-to-task hand-off and customer-facing settings UI remain subsequent milestones.
+- Neither side has been deployed or had its production database migrated. Environment credentials are not configured by these commits.

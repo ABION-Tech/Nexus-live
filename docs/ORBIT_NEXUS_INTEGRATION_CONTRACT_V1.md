@@ -60,12 +60,12 @@ Response `201`:
 ```json
 {
   "link_intent_id": "uuid",
-  "authorization_url": "https://app.nexusabion.com/connect/orbit?request=opaque-one-time-value",
+  "authorization_url": "https://app.nexusabion.com/connect/orbit#intent=uuid&request=opaque-one-time-value",
   "expires_at": "2026-12-27T12:10:00Z"
 }
 ```
 
-Orbit stores a cryptographically random, single-use intent bound to the authenticated Orbit user and workspace, with a 10-minute expiry, expected Nexus audience, allowlisted return URL and status `pending`. The opaque request is not an access token and is unusable without the matching server-side record.
+Orbit stores a cryptographically random, single-use intent bound to the authenticated Orbit user and workspace, with a 10-minute expiry, expected Nexus audience, allowlisted return URL and status `pending`. The opaque request is not an access token and is unusable without the matching server-side record. It is placed in the URL fragment, not the query string, so browsers do not send it in the HTTP request or ordinary referrer headers. The Nexus page must read the fragment, POST it to its authenticated preview endpoint, and clear the fragment from browser history.
 
 ### 3.2 Approve from an authenticated Nexus session
 

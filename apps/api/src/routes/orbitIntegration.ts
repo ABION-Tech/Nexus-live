@@ -96,13 +96,13 @@ export async function registerOrbitIntegrationRoutes(app: FastifyInstance) {
         `insert into orbit_account_links(orbit_link_intent_id, orbit_request_hash, approval_id, nexus_user_id, nexus_org_id, orbit_workspace_name)
          values ($1,$2,$3,$4,$5,$6)
          on conflict (orbit_link_intent_id) do nothing
-         returning approval_id, status, orbit_link_id`,
+         returning approval_id, nexus_user_ref, status, orbit_link_id`,
         [id, requestHash, approvalId, user.userId, user.orgId, String(intent.workspace_name || 'Orbit workspace').slice(0, 120)]
       );
       let record = rows[0];
       if (!record) {
         const existing = await pool.query(
-          'select approval_id, status, orbit_link_id, nexus_user_id, nexus_org_id, orbit_request_hash from orbit_account_links where orbit_link_intent_id = $1',
+          'select approval_id, nexus_user_ref, status, orbit_link_id, nexus_user_id, nexus_org_id, orbit_request_hash from orbit_account_links where orbit_link_intent_id = $1',
           [id]
         );
         record = existing.rows[0];
@@ -116,7 +116,7 @@ export async function registerOrbitIntegrationRoutes(app: FastifyInstance) {
       }
       const result = await callOrbit('POST', '/api/integrations/nexus/link-intents/' + id + '/complete', {
         approval_id: record.approval_id,
-        nexus_user_ref: user.userId,
+        nexus_user_ref: record.nexus_user_ref,
         request,
       });
       await pool.query(

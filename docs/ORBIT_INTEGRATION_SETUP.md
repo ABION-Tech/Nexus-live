@@ -21,7 +21,7 @@ Review migration order and run the repository's database CI before any manual de
 
 Registered under `/api/v1/integrations/orbit`:
 
-- `GET /link-intents/:id?request=...` — authenticated Nexus user previews the Orbit workspace and expiry.
+- `POST /link-intents/:id/preview` — authenticated Nexus user previews the Orbit workspace and expiry; the one-time proof is sent in the JSON body, not a URL.
 - `POST /link-intents/:id/approve` — authenticated user explicitly approves linking their own Nexus identity to the Orbit identity that initiated the request.
 - `POST /links/:id/revoke` — linked user or current organisation leader may revoke the connection.
 

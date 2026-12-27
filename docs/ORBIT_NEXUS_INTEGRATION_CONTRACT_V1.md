@@ -45,7 +45,7 @@ Account linking is optional. An Orbit user may continue indefinitely without a N
 
 `POST /api/v1/integrations/nexus/link-intents`
 
-Authentication: Orbit native Supabase access token; Orbit verifies it using its existing server-side Supabase Auth verification. The caller must be an active member of the specified Orbit workspace and have owner/admin authority to connect that workspace. The authenticated user and workspace are derived server-side; the browser cannot nominate a different user.
+Authentication: Orbit native Supabase access token; Orbit verifies it using its existing server-side Supabase Auth verification. The caller must be an active member of the specified Orbit workspace. This is a personal identity link, not a tenant mapping, so Orbit owner/admin status is not required. The authenticated user and workspace are derived server-side; the browser cannot nominate a different user. A later organisation/workspace mapping requires separate owner/admin approval on both sides.
 
 Request:
 ```json

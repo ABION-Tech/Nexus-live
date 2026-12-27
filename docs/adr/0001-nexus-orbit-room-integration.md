@@ -14,27 +14,37 @@ The repositories currently represent separate application and identity boundarie
 - Orbit is a Node application with a server API, Supabase Auth token verification, workspace membership/roles, and Supabase/Postgres row-level security.
 - Nexus production data is in Railway PostgreSQL. Orbit data is in Supabase/Postgres.
 
-Both products must remain independently deployable and independently usable. An Orbit failure must not make Nexus unavailable. A browser must never connect directly to the other product's database.
+Both products must remain independently deployable and independently usable. Orbit is a standalone product: customers can register, sign in, create and operate Orbit workspaces, use its native capabilities, and subscribe directly without a Nexus account or Nexus organisation. Nexus is an optional integration layer that can add connected workflows and shared context when a customer deliberately connects the products. An Orbit failure must not make Nexus unavailable, and a Nexus failure or disconnection must not make standalone Orbit unavailable. A browser must never connect directly to the other product's database.
 
 ## Decision proposal
 
-Adopt a federated room integration. Nexus owns parent navigation and authoritative Nexus organisation context; Orbit owns its marketing domain, workspace data, content, channels, campaign workflow and Orbit-specific permissions. Integrate through versioned HTTPS APIs and signed, versioned events. Do not merge databases.
+Adopt a standalone-first, federated integration. Orbit owns its product identity, native authentication, onboarding, workspace tenancy, workspace data, marketing domain, content, channels, campaign workflow, direct-customer billing and Orbit-specific permissions. Nexus may provide optional parent navigation, verified Nexus organisation context, connected workflows and shared entitlements only when a customer explicitly connects the products and selects a Nexus-connected commercial arrangement. A Nexus organisation mapping is never a prerequisite for Orbit registration, workspace creation, login, use or direct subscription. Integrate through versioned HTTPS APIs and signed, versioned events. Do not merge databases.
 
 This ADR is a design proposal. It does not authorize production credentials, schema changes, auth changes or deployment.
+
+## Standalone-first invariants
+
+1. Orbit registration, authentication, workspace creation, team management, native integrations, AI features and core campaign workflows must work without Nexus.
+2. Orbit-only customers may buy and manage Orbit subscriptions directly. Nexus must not be treated as the mandatory parent billing account.
+3. A workspace may remain Orbit-only indefinitely. Creating or using it must not trigger automatic Nexus account creation, organisation mapping or account linking.
+4. Connecting Orbit to Nexus is an explicit, reversible customer choice. Linking identities or mapping organisations does not silently migrate, merge or transfer ownership of workspaces, data, subscriptions or billing.
+5. Disconnecting Nexus, revoking a connected entitlement, or experiencing a Nexus outage must not delete Orbit data or disable Orbit's native login and standalone operation. Connected-only actions may pause and reconcile later.
+6. Nexus launch assertions are optional integration credentials, not Orbit's native identity/session mechanism. Orbit must continue to validate its own session and workspace permissions.
+7. Integration flags and service credentials must be independently switchable so rollback disables only the connection, never Orbit's native product.
 
 ## 1. Identity linking and room launch
 
 ### Identity rules
 
 1. Do not link accounts solely because email strings match.
-2. A user must prove control of both existing accounts during an explicit account-linking ceremony.
+2. A user may optionally link an existing Nexus account to an existing Orbit account through an explicit ceremony that proves control of both accounts. No linking ceremony is required to create or use Orbit standalone.
 3. Store a durable mapping of Nexus user ID, Orbit user ID, status, linked time, linked by and revoked time in the integration boundary. Never copy passwords, session cookies, Supabase refresh tokens or provider secrets between products.
 4. Unlinking revokes room-launch grants and future integration access. It must not silently delete either product account or business data.
 5. If either account is disabled or removed, access through the link is suspended and reconciled.
 
 ### Room launch flow
 
-Nexus should initiate room entry from an authenticated session. It must not pass its session cookie or a long-lived bearer token to Orbit.
+Two entry paths must coexist. Standalone customers use Orbit's native Supabase-backed authentication and Orbit session flow, with no Nexus dependency. Connected customers may initiate an optional room launch from an authenticated Nexus session. Nexus must not pass its session cookie or a long-lived bearer token to Orbit.
 
 Proposed flow:
 
@@ -63,7 +73,7 @@ Rules:
 - Mapping creation requires an authorised Nexus organisation administrator and an Orbit workspace owner/admin confirmation.
 - Never infer ownership from matching names or email domains.
 - Existing Orbit workspaces are not automatically merged. Resolve duplicates with an explicit owner decision and a recorded migration/reconciliation plan.
-- A user can enter a mapped workspace only if both Nexus organisation membership and Orbit workspace membership are active.
+- For a Nexus-initiated connected session, both Nexus organisation membership and Orbit workspace membership must be active. Orbit-native sessions require only valid Orbit workspace membership and Orbit's own authorization checks.
 - Suspension or revocation blocks new room launches and server-side actions; it does not delete either side's records.
 
 ## 3. Service authentication and permissions
@@ -79,7 +89,7 @@ Rules:
 
 ## 4. First business workflow: Orbit campaign to Nexus task
 
-The first pilot should be deliberately narrow: an Orbit user explicitly approves a campaign action and chooses to create a corresponding Nexus task.
+The first optional connected pilot should be deliberately narrow: an Orbit user explicitly approves a campaign action and chooses to create a corresponding Nexus task. Orbit's native campaign workflow must remain fully usable if the user does not connect Nexus or if Nexus is unavailable.
 
 Proposed command: POST /api/v1/integrations/orbit/v1/tasks
 
@@ -148,9 +158,13 @@ Requirements:
 
 ## 8. Entitlements, billing and metering
 
-Nexus should own the parent commercial relationship and room entitlement decision. Orbit continues to enforce its local feature/role permissions. A room entitlement must be explicit and checkable server-side.
+Commercial ownership depends on the customer's chosen mode:
 
-Do not introduce duplicate subscriptions or independent charges for the same Nexus organisation without a deliberate packaging decision. Metering should report Orbit usage to Nexus using idempotent usage events. Pricing, trial rules, plan mapping, quotas, overages and billing ownership remain open product decisions.
+- **Orbit standalone:** Orbit owns onboarding, direct customer relationship, subscription, billing, plans, trials, quotas, feature entitlements and workspace-level enforcement. No Nexus entitlement or account is required.
+- **Nexus-connected package:** only when the customer explicitly chooses a unified package or contract may Nexus provide a parent commercial relationship and connected-room entitlement. The entitlement must be explicit and checkable server-side, while Orbit continues to enforce its own local feature and role permissions.
+- **Optional connection without unified billing:** linking Nexus and Orbit does not automatically transfer billing ownership or cancel an Orbit subscription. Avoid duplicate charges only when a unified commercial package has been explicitly selected and agreed.
+
+Metering may report Orbit usage to Nexus using idempotent usage events only for connected customers and an agreed purpose. Pricing, trial rules, plan mapping, quotas, overages and billing ownership for any unified package remain open product decisions.
 
 ## 9. Rollout and rollback
 
@@ -175,8 +189,8 @@ Do not introduce duplicate subscriptions or independent charges for the same Nex
 
 ### Rollback
 
-- Disable the Orbit room entry/entitlement flag and revoke service credentials.
-- Stop accepting new integration requests while leaving both products' native functionality available.
+- Disable the Nexus-connected room entry/entitlement flag and revoke integration service credentials.
+- Stop accepting new integration requests while leaving Orbit's native authentication, workspace operations, direct subscriptions and core product capabilities available, and leaving Nexus core functionality available.
 - Preserve pending delivery records for later reconciliation; do not delete source records.
 - Re-enable only after the cause is fixed and replay/reconciliation has been tested.
 
@@ -188,8 +202,10 @@ Do not introduce duplicate subscriptions or independent charges for the same Nex
 - No direct browser-to-database or cross-database access.
 - Service credentials are scoped, revocable and rotated.
 - Tenant isolation, permission, replay, expiry and idempotency tests pass.
-- A user can enter Orbit from Nexus without sharing a long-lived token or creating duplicate sessions.
-- An approved Orbit campaign action creates exactly one Nexus task with source and correlation metadata.
+- A user can use Orbit standalone without a Nexus account, organisation mapping or connected entitlement.
+- A user can optionally enter Orbit from Nexus without sharing a long-lived token or creating duplicate sessions.
+- An approved Orbit campaign action creates exactly one Nexus task with source and correlation metadata when connected.
+- Nexus outage, unlinking or integration revocation does not impair Orbit's standalone authentication, workspace operations or direct-customer service.
 - Orbit outage does not impair Nexus core functionality.
 - Rollback and reconciliation are documented and exercised in staging.
 
@@ -207,6 +223,7 @@ Do not introduce duplicate subscriptions or independent charges for the same Nex
 
 - Merging Railway PostgreSQL and Supabase/Postgres.
 - Replacing either product's existing authentication system in this phase.
+- Making Nexus a prerequisite for Orbit registration, login, workspace creation, core use or direct subscription.
 - Automatically migrating or merging existing Orbit workspaces.
 - Full CRM synchronization.
 - Bidirectional task/project synchronization.

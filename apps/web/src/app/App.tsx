@@ -163,6 +163,30 @@ function AppBody({
 }) {
   const { setTheme } = useTheme();
 
+  // Preserve the one-time Orbit approval fragment across Nexus sign-in.
+  // OAuth returns to the app root, so sessionStorage carries the same-origin
+  // destination for at most ten minutes; the ConnectOrbit page clears the
+  // fragment immediately after it reads the proof.
+  useEffect(() => {
+    if (session.status !== 'authenticated') return;
+    try {
+      const raw = sessionStorage.getItem('nexus.postAuthReturnTo');
+      if (!raw) return;
+      sessionStorage.removeItem('nexus.postAuthReturnTo');
+      const saved = JSON.parse(raw) as { returnTo?: string; savedAt?: number };
+      if (
+        typeof saved.returnTo === 'string' &&
+        saved.returnTo.startsWith('/connect/orbit#') &&
+        typeof saved.savedAt === 'number' &&
+        Date.now() - saved.savedAt < 10 * 60 * 1000
+      ) {
+        window.location.replace(saved.returnTo);
+      }
+    } catch {
+      try { sessionStorage.removeItem('nexus.postAuthReturnTo'); } catch { /* storage unavailable */ }
+    }
+  }, [session.status]);
+
   // Server is the account-level source of truth once a session actually
   // resolves — reconcile on every fresh login/session-check the same way
   // the three admin-gate flags are freshly re-derived each time, rather

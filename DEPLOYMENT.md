@@ -154,6 +154,13 @@ app's own `STORAGE_*` bucket/creds — PRD §13.12 requires backup access
 isolated from production application credentials, so a compromised app
 credential can't also delete the backups.
 
+**Railway plan limitation:** I attempted to enable a daily Railway volume
+backup schedule. Railway refused because manual backups and backup
+schedules are available only on Pro workspaces; no schedule was created.
+The current workspace therefore needs the repository's isolated R2
+backup workflow restored, or a Railway plan upgrade before relying on
+Railway-managed schedules.
+
 **Current backup status (27 December 2026): NOT VERIFIED.** Railway
 reports no database volume backups and no automatic backup schedules.
 The latest nightly GitHub Actions run failed because the repository

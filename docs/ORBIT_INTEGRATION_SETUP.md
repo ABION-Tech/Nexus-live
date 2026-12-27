@@ -31,7 +31,8 @@ Nexus creates a stable pseudonymous reference for each Nexus user. It does not s
 
 ## Not yet implemented
 
-- Customer-facing Nexus approval page/UI and Orbit settings UI.
+The draft PRs now include the Nexus approval page and Orbit Settings → Nexus connection control. These have not been deployed or exercised end-to-end against staging credentials.
+
 - Organisation/workspace mapping.
 - Nexus room launch and session exchange.
 - Campaign-to-task hand-off.

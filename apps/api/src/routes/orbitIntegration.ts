@@ -87,13 +87,27 @@ export async function registerOrbitIntegrationRoutes(app: FastifyInstance) {
     try {
       const intent = await callOrbit('GET', '/api/integrations/nexus/link-intents/' + id, {}, { 'x-nexus-link-request': request });
       const requestHash = crypto.createHash('sha256').update(request).digest('hex');
+      await pool.query(
+        'insert into nexus_orbit_identity_refs(nexus_user_id) values ($1) on conflict (nexus_user_id) do nothing',
+        [user.userId]
+      );
+      const identity = await pool.query(
+        'select nexus_user_ref from nexus_orbit_identity_refs where nexus_user_id = $1',
+        [user.userId]
+      );
+      const nexusUserRef = identity.rows[0]?.nexus_user_ref;
+      if (!nexusUserRef) throw fail('Could not establish the Nexus identity reference.', 503);
+      await pool.query(
+        "update orbit_account_links set status = 'revoked', revoked_at = now() where nexus_user_id = $1 and status = 'pending' and expires_at <= now()",
+        [user.userId]
+      );
       const approvalId = crypto.randomUUID();
       const { rows } = await pool.query(
-        `insert into orbit_account_links(orbit_link_intent_id, orbit_request_hash, approval_id, nexus_user_id, nexus_org_id, orbit_workspace_name)
-         values ($1,$2,$3,$4,$5,$6)
+        `insert into orbit_account_links(orbit_link_intent_id, orbit_request_hash, approval_id, nexus_user_id, nexus_user_ref, nexus_org_id, orbit_workspace_name, expires_at)
+         values ($1,$2,$3,$4,$5,$6,$7,$8)
          on conflict (orbit_link_intent_id) do nothing
          returning approval_id, nexus_user_ref, status, orbit_link_id`,
-        [id, requestHash, approvalId, user.userId, user.orgId, String(intent.workspace_name || 'Orbit workspace').slice(0, 120)]
+        [id, requestHash, approvalId, user.userId, nexusUserRef, user.orgId, String(intent.workspace_name || 'Orbit workspace').slice(0, 120), new Date(intent.expires_at)]
       );
       let record = rows[0];
       if (!record) {
@@ -121,9 +135,10 @@ export async function registerOrbitIntegrationRoutes(app: FastifyInstance) {
       );
       return reply.send({ link_id: result.link_id, status: 'confirmed', linked_at: result.linked_at });
     } catch (err) {
-      const e = err as Error & { statusCode?: number };
+      const e = err as Error & { statusCode?: number; code?: string };
       req.log.error({ err: e.message, intentId: id }, 'Orbit account link approval failed');
-      return reply.status(e.statusCode || 502).send({ error: 'orbit_integration_error', message: e.message });
+      const status = e.statusCode || (e.code === '23505' ? 409 : 502);
+      return reply.status(status).send({ error: e.code === '23505' ? 'link_conflict' : 'orbit_integration_error', message: e.code === '23505' ? 'This Nexus account already has an active or pending Orbit connection.' : e.message });
     }
   });
 

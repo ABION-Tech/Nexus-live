@@ -59,11 +59,11 @@ function requireSignedInUser(req: any, reply: any): boolean {
 export async function registerOrbitIntegrationRoutes(app: FastifyInstance) {
   app.addHook('preHandler', app.requireAuth);
 
-  // Read-only preview. The signed-in Nexus user proves control of their own account; organisation admin approval is reserved for tenant mapping.
-  app.get('/link-intents/:id', async (req, reply) => {
+  // Read-only preview. The one-time request proof is sent in a POST body, never in a URL or access log.
+  app.post('/link-intents/:id/preview', async (req, reply) => {
     if (!requireSignedInUser(req, reply)) return;
     const { id } = req.params as { id: string };
-    const { request } = req.query as { request?: string };
+    const { request } = (req.body as { request?: string }) ?? {};
     if (!UUID.test(id) || !request) return reply.status(404).send({ error: 'not_found', message: 'That Orbit connection request is invalid or expired.' });
     try {
       const result = await callOrbit('GET', '/api/integrations/nexus/link-intents/' + id, {}, { 'x-nexus-link-request': request });

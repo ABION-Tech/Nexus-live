@@ -40,6 +40,7 @@ import { Browse as KnowledgeBrowse } from '../modules/knowledge/Browse';
 import { EditEntry as KnowledgeEditEntry } from '../modules/knowledge/EditEntry';
 import { CompanyDocs } from '../modules/knowledge/CompanyDocs';
 import { Integrations as SettingsIntegrations } from '../modules/settings/Integrations';
+import { ConnectOrbit } from '../modules/settings/ConnectOrbit';
 import { TeamRoles as SettingsTeamRoles } from '../modules/settings/TeamRoles';
 import { TeamMembers } from '../modules/people/TeamMembers';
 import { Overview as PeopleOverview } from '../modules/people/Overview';
@@ -368,6 +369,8 @@ function AuthenticatedApp({ user, onLoggedOut }: { user: CurrentUser; onLoggedOu
               was mounted at, so this route renders the exact same
               component as the IA's own /settings/billing entry. */}
           <Route path="/settings/billing/callback" element={<SettingsBilling user={user} />} />
+          {/* Optional Orbit identity linking. This route is not an IA module and does not require organisation-leader status. */}
+          <Route path="/connect/orbit" element={<ConnectOrbit />} />
           <Route path="/comms-ops/marketing/new" element={<MarketingEdit />} />
           <Route path="/comms-ops/marketing/:id" element={<MarketingEdit />} />
           {/* Dev-only Tier 1 smoke test — intentionally not in the sidebar (PRD §14 primitives, no feature behind it). */}

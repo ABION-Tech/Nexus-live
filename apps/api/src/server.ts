@@ -57,6 +57,7 @@ import { registerOverviewRoutes } from './routes/overview.js';
 import { registerFinanceRoutes } from './routes/finance.js';
 import { registerBulkImportRoutes } from './routes/bulkImport.js';
 import { registerWorkspaceRoutes, registerInvitationRoutes, registerMyWorkRoutes } from './routes/workspaces.js';
+import { registerOrbitIntegrationRoutes } from './routes/orbitIntegration.js';
 
 const PORT = Number(process.env.PORT ?? 3001);
 
@@ -207,6 +208,8 @@ export function buildServer(opts: { logger?: boolean } = {}) {
   app.register(registerPersonalKeyRoutes, { prefix: '/api/v1/me/keys' });
   app.register(registerIntegrationRoutes, { prefix: '/api/v1/integrations' });
   app.register(registerImportRoutes, { prefix: '/api/v1/integrations/tasks' });
+  // Optional Orbit identity linking; standalone Orbit customers do not depend on this route.
+  app.register(registerOrbitIntegrationRoutes, { prefix: '/api/v1/integrations/orbit' });
   // Session 64 — bulk upload from CSV (tasks first).
   app.register(registerBulkImportRoutes, { prefix: '/api/v1/import' });
   app.register(registerWorkspaceRoutes, { prefix: '/api/v1/me/workspaces' });

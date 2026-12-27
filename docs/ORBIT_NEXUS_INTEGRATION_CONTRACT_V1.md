@@ -116,7 +116,7 @@ Either product may initiate unlink only after an authenticated, appropriately pr
 
 ## 4. Optional organisation/workspace mapping
 
-Identity linking and tenant mapping are distinct operations. A linked person does not automatically connect every organisation or workspace they belong to.
+Identity linking and tenant mapping are distinct operations. A linked person does not automatically connect every organisation or workspace they belong to. The initial account link is one-to-one: one active Nexus identity reference per Orbit user and one active Orbit identity per Nexus user.
 
 **Nexus endpoint**
 

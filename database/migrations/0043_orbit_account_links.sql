@@ -6,6 +6,7 @@ create table orbit_account_links (
   orbit_request_hash text not null,
   approval_id text not null unique,
   nexus_user_id uuid not null references users(id) on delete cascade,
+  nexus_user_ref uuid not null default gen_random_uuid() unique,
   nexus_org_id uuid not null references organizations(id) on delete cascade,
   orbit_workspace_name text not null,
   orbit_link_id uuid unique,

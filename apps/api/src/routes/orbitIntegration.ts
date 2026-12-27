@@ -133,7 +133,7 @@ export async function registerOrbitIntegrationRoutes(app: FastifyInstance) {
         "update orbit_account_links set status = 'confirmed', orbit_link_id = $2, confirmed_at = coalesce(confirmed_at, now()) where orbit_link_intent_id = $1",
         [id, result.link_id]
       );
-      return reply.send({ link_id: result.link_id, status: 'confirmed', linked_at: result.linked_at });
+      return reply.send({ link_id: result.link_id, status: 'confirmed', linked_at: result.linked_at, return_url: intent.return_url });
     } catch (err) {
       const e = err as Error & { statusCode?: number; code?: string };
       req.log.error({ err: e.message, intentId: id }, 'Orbit account link approval failed');
